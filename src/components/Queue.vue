@@ -70,7 +70,11 @@ const playQueue = async () => {
   await onPlayQueue(props.queue.id);
   const { videoEl } = store;
   videoEl.load();
-  videoEl.fastSeek ? videoEl.fastSeek(0) : (videoEl.currentTime = 0);
+  if (videoEl.fastSeek) {
+    videoEl.fastSeek(0);
+  } else {
+    videoEl.currentTime = 0;
+  }
   videoEl.play();
 };
 

@@ -15,7 +15,7 @@ export const AccountsDb = {
 
   get accountsAsArray(): Account[] {
     return Object.values(this.accounts).map(
-      ({ id, displayName, player, isLoggedIn, profileUrl }) => ({
+      ({ id, displayName, player, isLoggedIn, profileUrl }): Account => ({
         id,
         displayName,
         player,

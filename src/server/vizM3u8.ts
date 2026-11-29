@@ -18,15 +18,19 @@ export async function vizM3u8() {
   const now = Date.now();
   const startTimeOffset = (now - startTime) / 1000;
   // TODO probably not needed if ffmpeg is capping segments to x seconds
-  const longestSegmentDuration = Math.ceil(
-    Math.max(...activeQueueSegmentInfo.map(({ duration }) => duration))
-  );
+  const longestSegmentDuration =
+    Math.ceil(
+      Math.max(...activeQueueSegmentInfo.map(({ duration }) => duration))
+    ) || 10;
 
   const m3uHeaders = `#EXTM3U
 #EXT-X-VERSION:3
 #EXT-X-TARGETDURATION:${longestSegmentDuration}
 #EXT-X-MEDIA-SEQUENCE:0
+#EXT-X-INDEPENDENT-SEGMENTS
 #EXT-X-START:TIME-OFFSET=${startTimeOffset}`;
+
+  let isFirstSegment = true;
 
   for (const { videoId, duration, segmentIndex } of activeQueueSegmentInfo) {
     const timeOffset = startTime + 1000 * totalDuration;
@@ -36,11 +40,14 @@ export async function vizM3u8() {
     const excludeSegment = latestSegmentTime < timeOffset;
     if (excludeSegment) break;
 
-    const discontinuity = segmentIndex === 0 ? "\n#EXT-X-DISCONTINUITY" : "";
-    const infDuration = `#EXTINF:${duration.toFixed(6)}`;
+    const discontinuity =
+      segmentIndex === 0 && !isFirstSegment ? "\n#EXT-X-DISCONTINUITY" : "";
+    // The trailing comma is required by the HLS spec (and enforced by tvOS).
+    const infDuration = `#EXTINF:${duration.toFixed(6)},`;
     const tsUrl = hlsSegmentPath(videoId, segmentIndex);
 
     tsSegments += [discontinuity, infDuration, tsUrl].join("\n");
+    isFirstSegment = false;
   }
 
   // TODO append endless stream of Viz logo at the end until something new is queued

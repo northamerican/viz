@@ -59,8 +59,8 @@ export const QueuesDb = {
 
   get activeQueueSegmentInfo(): SegmentInfo[] {
     const activeQueueVideos = this.activeQueueWithVideos.items.flatMap(
-      (item) => item.video ?? []
-    ) as Video[];
+      (item): Video[] => (item.video ? [item.video] : [])
+    );
     return activeQueueVideos.flatMap(({ segmentDurations, id }) => {
       return segmentDurations.map((duration, segmentIndex) => ({
         segmentIndex,
@@ -124,7 +124,9 @@ export const QueuesDb = {
 
   async clearQueue(queueId: string) {
     const queue = this.getQueueWithVideos(queueId);
-    const videoIds = queue.items.flatMap(({ video }) => video?.id ?? []);
+    const videoIds = queue.items.flatMap(({ video }): string[] =>
+      video ? [video.id] : []
+    );
 
     await VideosDb.killVideoProcesses(videoIds);
     await queuesDb.update(() => {

@@ -20,7 +20,13 @@ const thumbnailAspectRatio = computed(
   <iframe
     :src="`https://www.youtube.com/embed/${props.alternateVideo.id}?rel=0&autoplay=1`"
     frameborder="0"
-    allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+    allow="
+      autoplay;
+      clipboard-write;
+      encrypted-media;
+      picture-in-picture;
+      web-share;
+    "
     referrerpolicy="strict-origin-when-cross-origin"
     allowfullscreen
     :style="`aspect-ratio: ${thumbnailAspectRatio}`"

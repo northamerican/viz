@@ -19,7 +19,13 @@ import { VideosDb } from "../db/VideosDb.ts";
 import { google, type youtube_v3 } from "googleapis";
 import { VideoInfo, VideoThumbnail } from "Viz";
 import { analysisProcess, filterProcess } from "./processVideo.ts";
-import { Payload } from "youtube-dl-exec";
+import youtubedl, { Payload } from "youtube-dl-exec";
+
+// youtube-dl-exec resolves its downloaded binary at runtime but doesn't
+// declare the `constants` export in its typings.
+const ytDlpPath = (
+  youtubedl as unknown as { constants: { YOUTUBE_DL_PATH: string } }
+).constants.YOUTUBE_DL_PATH;
 
 const baseUrl = "https://www.youtube.com/watch?v=";
 const youtubeApi = google.youtube({
@@ -99,9 +105,6 @@ const downloadVideo: DownloadVideo = async ({ videoId, url }) => {
 
   async function muxingProcess(): Promise<void> {
     console.log(`Downloading video ${videoId}...`);
-
-    const ytDlpPath =
-      "/Users/home/Documents/viz/node_modules/youtube-dl-exec/bin/yt-dlp";
 
     const ytdlOutput = await new Promise<{ stdout: string; stderr: string }>(
       (resolve, reject) => {

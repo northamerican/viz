@@ -1,6 +1,7 @@
 import { reactive } from "vue";
 import {
   onGetAccountsAsArray,
+  onGetAppUrl,
   onGetQueuesWithVideos,
   onGetSettings,
 } from "./store.telefunc";
@@ -8,6 +9,7 @@ import { VizStore } from "./types/VizStore";
 
 export const store: VizStore = reactive({
   videoEl: null,
+  appUrl: "",
   accounts: [],
   queues: [],
   view: {
@@ -26,6 +28,9 @@ export const store: VizStore = reactive({
     displayAspectRatio: null,
   },
 
+  async updateAppUrl() {
+    this.appUrl = await onGetAppUrl();
+  },
   async updateSettings() {
     this.settings = await onGetSettings();
   },

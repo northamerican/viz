@@ -5,10 +5,13 @@ import Settings from "./Settings.vue";
 import { onBeforeUnmount, onMounted } from "vue";
 import { vizEventListener } from "../vizEventListener";
 import { useMediaSessionMetadata } from "../composables/useMediaSessionMetadata";
+import { store } from "../store";
 
 useMediaSessionMetadata();
 
 onMounted(() => {
+  store.updateAppUrl();
+
   const eventSource = vizEventListener();
 
   onBeforeUnmount(() => {

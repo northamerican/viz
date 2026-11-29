@@ -15,8 +15,7 @@ export function getSegmentDurations(filePath: fs.PathOrFileDescriptor) {
       .split("\n")
       .filter((line) => line.startsWith("#EXTINF"))
       .map((extInfDuration) => +extInfDuration.match(/#EXTINF:([\d.]+),/)[1]);
-  } catch (error) {
-    // console.error(error);
+  } catch {
     return [];
   }
 }

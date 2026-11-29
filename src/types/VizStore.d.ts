@@ -14,6 +14,8 @@ export type VizSettings = {
 
 export type VizStoreData = {
   videoEl: HTMLMediaElement;
+  /** Server URL on the LAN; used for media URLs so AirPlay receivers can reach them. */
+  appUrl: string;
   accounts: Account[];
   queues: QueueWithVideos[];
   view: {
@@ -26,6 +28,7 @@ export type VizStoreData = {
 };
 
 export type VizStoreMethods = {
+  updateAppUrl: () => Promise<void>;
   updateSettings: () => Promise<void>;
   updateAccounts: () => Promise<void>;
   updateQueues: () => Promise<void>;

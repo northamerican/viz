@@ -8,6 +8,12 @@ import AirPlayControl from "./AirPlayControl.vue";
 const { currentVideoTime, isPlaying, totalDuration, playPause } = usePlayback();
 // import "../hlsjs.ts";
 
+// AirPlay receivers fetch this URL themselves, so it must point at the LAN
+// address (store.appUrl) even when the page was opened via 127.0.0.1/localhost.
+const mediaSrc = computed(() =>
+  store.appUrl ? new URL(m3u8Path, store.appUrl).href : m3u8Path
+);
+
 const seekTo = (e: Event) =>
   store.videoEl.fastSeek(+(e.target as HTMLInputElement).value);
 
@@ -20,7 +26,7 @@ const currentTimeDisplay = computed(() => Math.round(currentVideoTime.value));
       <video
         id="video"
         :ref="(el) => (store.videoEl = el as HTMLMediaElement)"
-        :src="m3u8Path"
+        :src="mediaSrc"
         @click="playPause"
         playsinline
       />

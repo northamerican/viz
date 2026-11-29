@@ -193,6 +193,9 @@ export async function filterProcess({
       "-i", videoFilePath,
       "-filter_complex", filterComplex,
       "-map", `[v]`, "-map", `[a]`,
+      // loudnorm outputs 192kHz, which makes the AAC encoder pick 96kHz;
+      // Apple requires AAC-LC at 48kHz or below for HLS playback.
+      "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
       "-start_number", "0",
       "-hls_time", "10",
       "-hls_list_size", "0",

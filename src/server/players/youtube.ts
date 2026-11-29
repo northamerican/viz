@@ -1,5 +1,5 @@
 import { AccountsDb } from "../db/AccountsDb";
-import { appUrl } from "../consts";
+import { oauthUrl } from "../consts";
 import { VizPlayer } from "../../types/VizPlayer";
 import { Playlist } from "Viz";
 import players from "../../players";
@@ -9,7 +9,7 @@ import { google, type youtube_v3, Auth } from "googleapis";
 const youtubeApi = google.youtube("v3");
 const clientId = process.env.YOUTUBE_CLIENT_ID;
 const clientSecret = process.env.YOUTUBE_CLIENT_SECRET;
-const redirectUri = new URL(tokenPath(players.youtube.id), appUrl).href;
+const redirectUri = new URL(tokenPath(players.youtube.id), oauthUrl).href;
 
 const oauth2Client = new google.auth.OAuth2(
   clientId,
@@ -99,7 +99,7 @@ export default class YouTubePlayer implements VizPlayer {
         isLoggedIn: true,
       });
       oauth2Client.credentials.access_token = credentials.access_token;
-    } catch (error) {
+    } catch {
       AccountsDb.add(this.#account.id, {
         ...this.#account,
         isLoggedIn: false,

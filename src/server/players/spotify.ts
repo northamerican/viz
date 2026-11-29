@@ -1,14 +1,14 @@
 import axios from "axios";
 import querystring from "node:querystring";
 import { AccountsDb } from "../db/AccountsDb";
-import { appUrl } from "../consts";
+import { oauthUrl } from "../consts";
 import { VizPlayer } from "../../types/VizPlayer";
 import players from "../../players";
 import { tokenPath } from "../../consts";
 
 const clientId = process.env.SPOTIFY_CLIENT_ID;
 const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
-const redirectUri = new URL(tokenPath(players.spotify.id), appUrl).href;
+const redirectUri = new URL(tokenPath(players.spotify.id), oauthUrl).href;
 
 export default class SpotifyPlayer implements VizPlayer {
   #account;

@@ -15,5 +15,6 @@ export const vizIntroQueueItem: QueueItem = {
   videoId: null,
   removed: false,
   playlistId: null,
+  accountId: null,
   type: "interstitial",
 };

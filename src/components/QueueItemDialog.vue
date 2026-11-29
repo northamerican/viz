@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import type { QueueItem } from "Viz";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import YouTubeVideoEmbed from "./YouTubeVideoEmbed.vue";
 import { onReplaceQueueItemVideo } from "./QueueItemDialog.telefunc";
 import { trackArtistsJoin } from "../helpers";
 import { dialogAlternateVideoCount, hlsPath } from "../consts";
 
 const props = defineProps<{ item: QueueItem; onClose: () => void }>();
-const dialogEl = ref<HTMLDialogElement>(null);
 const alternateVideos = computed(() =>
   props.item.video.alternateVideos?.slice(0, dialogAlternateVideoCount)
 );
 </script>
 
 <template>
-  <dialog ref="dialogEl" v-if="props.item" open @click.self="props.onClose">
+  <dialog v-if="props.item" open @click.self="props.onClose">
     <div class="dialog-content">
       <div class="track-info">
         <h1>{{ props.item.track.name }}</h1>

@@ -1,6 +1,6 @@
 import express from "express";
 import compression from "compression";
-import { appHost, port, projectRoot, appUrl, hlsDir } from "./consts";
+import { listenHost, port, projectRoot, appUrl, hlsDir } from "./consts";
 import { eventsPath, hlsPath, m3u8Path, serverEventNames } from "../consts";
 import { VideosDb } from "./db/VideosDb";
 import { HttpStatusCode } from "axios";
@@ -12,10 +12,24 @@ VideosDb.clearDownloading();
 
 app.use(express.text());
 
+// `yarn server --requests` traces which host fetches the stream (e.g. an AirPlay receiver).
+if (process.argv.includes("--requests")) {
+  app.use((req, _res, next) => {
+    if (req.path === m3u8Path || req.path.startsWith(hlsPath)) {
+      console.log(
+        `[request] ${req.ip} ${req.method} ${req.originalUrl} "${req.get(
+          "user-agent"
+        )}"`
+      );
+    }
+    next();
+  });
+}
+
 app.all("/_telefunc", async (req, res) => {
-  const { originalUrl: url, method, body } = req;
-  const { telefunc } = await import("telefunc");
-  const httpResponse = await telefunc({ url, method, body });
+  const { originalUrl: url, method, body, headers } = req;
+  const { serve } = await import("telefunc");
+  const httpResponse = await serve({ url, method, body, headers });
   res
     .status(httpResponse.statusCode)
     .type(httpResponse.contentType)
@@ -26,7 +40,11 @@ app.get(m3u8Path, compression({ filter: () => true }), async (_, res) => {
   const { vizM3u8 } = await import("./vizM3u8");
   const m3u8 = await vizM3u8();
 
-  return res.type("application/vnd.apple.mpegurl").send(m3u8);
+  // AirPlay receivers reload this playlist continuously; never serve a stale copy.
+  return res
+    .set("Cache-Control", "no-cache, no-store")
+    .type("application/vnd.apple.mpegurl")
+    .send(m3u8);
 });
 
 app.use(hlsPath, express.static(hlsDir));
@@ -60,4 +78,4 @@ if (process.env.NODE_ENV === "production") {
   app.use(viteDevMiddleware);
 }
 
-app.listen(port, appHost, () => console.log(`viz running at ${appUrl}`));
+app.listen(port, listenHost, () => console.log(`viz running at ${appUrl}`));
