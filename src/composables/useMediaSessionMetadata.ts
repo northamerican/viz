@@ -15,7 +15,7 @@ export const useMediaSessionMetadata = () => {
 
     if (canSetMediaSession && queueItem?.track) {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: `viz - ${queueItem.track.name}`,
+        title: queueItem.track.name,
         artist: trackArtistsJoin(queueItem.track.artists),
         album: activeQueue.value.name,
         artwork: [
