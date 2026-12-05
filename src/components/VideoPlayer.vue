@@ -5,8 +5,25 @@ import { m3u8Path } from "../consts";
 import TvState from "./TvState.vue";
 import { usePlayback } from "../composables/usePlayback";
 import AirPlayControl from "./AirPlayControl.vue";
-const { currentVideoTime, isPlaying, totalDuration, seekableEnd, playPause } =
-  usePlayback();
+import { useAirPlayState } from "../composables/useAirPlayState";
+import { trackArtistsJoin } from "../helpers";
+const {
+  currentVideoTime,
+  isPlaying,
+  totalDuration,
+  seekableEnd,
+  currentRange,
+  currentQueueItem,
+  playPause,
+} = usePlayback();
+const { isAirPlaying } = useAirPlayState();
+
+// Shown in place of the video while casting.
+const nowPlaying = computed(() => {
+  const track = currentQueueItem.value?.track;
+  if (track) return `${track.name} — ${trackArtistsJoin(track.artists)}`;
+  return currentRange.value?.type === "filler" ? "Filler" : "";
+});
 // import "../hlsjs.ts";
 
 // AirPlay receivers fetch this URL themselves, so it must point at the LAN
@@ -42,7 +59,13 @@ const currentTimeDisplay = computed(() => Math.round(currentVideoTime.value));
 
 <template>
   <section class="player">
-    <div class="video">
+    <div class="video" :class="{ casting: isAirPlaying }">
+      <div v-if="isAirPlaying" class="airplay-status">
+        <span>Playing on AirPlay</span>
+        <strong v-if="nowPlaying">{{ nowPlaying }}</strong>
+      </div>
+      <!-- Collapsed rather than display:none while casting, so Safari keeps
+           treating it as a rendered element. -->
       <video
         id="video"
         :ref="(el) => (store.videoEl = el as HTMLMediaElement)"
@@ -93,6 +116,25 @@ const currentTimeDisplay = computed(() => Math.round(currentVideoTime.value));
       max-height: 40vh;
       min-height: 260px;
       aspect-ratio: 16 / 9;
+    }
+
+    /* The video normally sets the player's width; keep roughly the same
+       width once it collapses so the seeker doesn't shrink. */
+    &.casting {
+      width: min(100%, calc(max(260px, 40vh) * 16 / 9));
+    }
+
+    &.casting video {
+      height: 0;
+      min-height: 0;
+      pointer-events: none;
+    }
+
+    .airplay-status {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 12px 0;
     }
   }
 
