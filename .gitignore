@@ -26,3 +26,4 @@ dist-ssr
 public/hls/*
 .env
 src/server/db/data/*.json
+.github/copilot-instructions.md
