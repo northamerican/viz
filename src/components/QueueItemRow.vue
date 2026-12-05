@@ -86,15 +86,25 @@ const seek = (itemTime: number) => {
   else videoEl.currentTime = time;
 };
 
-/** Item time under the pointer, capped at what's seekable. */
-const itemTimeAt = (e: PointerEvent) => {
+/** Pointer's horizontal position across the row, 0 → 1. */
+const fractionAt = (e: PointerEvent) => {
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  const fraction = Math.min(
-    1,
-    Math.max(0, (e.clientX - rect.left) / rect.width)
-  );
-  return Math.min(fraction * duration.value, seekable.value);
+  return Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
 };
+
+/** Item time under the pointer, capped at what's seekable. */
+const itemTimeAt = (e: PointerEvent) =>
+  Math.min(fractionAt(e) * duration.value, seekable.value);
+
+// Hovered position, kept as a fraction so the cursor updates as the seekable
+// part grows under a still pointer.
+const hoverFraction = ref<number | null>(null);
+/** Pointer is over the striped, not-yet-seekable part: nothing to click. */
+const overUnseekable = computed(
+  () =>
+    hoverFraction.value !== null &&
+    hoverFraction.value * duration.value > seekable.value
+);
 
 /** Show the fill at itemTime right away, ahead of the player's timeupdate. */
 const seekShowing = (itemTime: number) => {
@@ -120,11 +130,14 @@ let dragTimeReset: ReturnType<typeof setTimeout> | undefined;
 const onPointerDown = (e: PointerEvent) => {
   if (e.button !== 0) return;
   if ((e.target as Element).closest(".actions")) return;
+  // Touch taps may not move first.
+  hoverFraction.value = fractionAt(e);
   gesture = { startX: e.clientX, dragging: false };
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 };
 
 const onPointerMove = (e: PointerEvent) => {
+  hoverFraction.value = fractionAt(e);
   if (!gesture) return;
   if (!gesture.dragging) {
     if (Math.abs(e.clientX - gesture.startX) < dragThreshold) return;
@@ -135,7 +148,7 @@ const onPointerMove = (e: PointerEvent) => {
 };
 
 const onPointerUp = (e: PointerEvent) => {
-  if (gesture && !gesture.dragging) play(e);
+  if (gesture && !gesture.dragging && !overUnseekable.value) play(e);
   endGesture();
 };
 
@@ -157,6 +170,8 @@ const endGesture = () => {
         dragging: dragTime !== null,
         playable,
         unplayable: !playable,
+        'over-unseekable': overUnseekable,
+        downloading: item.video?.downloading,
       },
     ]"
     :style="fill"
@@ -164,16 +179,21 @@ const endGesture = () => {
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
     @pointercancel="endGesture"
+    @pointerleave="hoverFraction = null"
   >
-    <div v-if="queueActive" class="seek-bg" aria-hidden="true" />
+    <div
+      v-if="queueActive || item.video?.downloading"
+      class="seek-bg"
+      aria-hidden="true"
+    />
     <span class="track-type" v-text="icon" />
     <span v-if="isCurrent">▶</span>
     <div class="track-info">
       <strong class="track-name">{{ item.track.name }}</strong>
-      <span class="track-state">
-        <span v-if="item.video?.downloading">⌛︎</span>
+      <!-- Loading shows as the moving stripes in .seek-bg instead. -->
+      <span v-if="!item.video?.downloading" class="track-state">
         <span
-          v-else-if="item.video?.error || item.error"
+          v-if="item.video?.error || item.error"
           :title="item.video?.error || item.error"
           >❌</span
         >
@@ -201,7 +221,7 @@ const endGesture = () => {
   /* Vertical swipes scroll the list; horizontal ones scrub. */
   touch-action: pan-y;
 
-  &.playable {
+  &.playable:not(.over-unseekable) {
     cursor: pointer;
   }
 
@@ -218,24 +238,55 @@ const endGesture = () => {
   z-index: -1;
   pointer-events: none;
   visibility: hidden;
-  background:
-    linear-gradient(
-        to right,
-        color-mix(in srgb, var(--primary) 12%, transparent) 0 var(--played),
+  background: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--primary) 12%, transparent) 0 var(--played),
+      transparent 0
+    )
+    no-repeat;
+
+  /* Stripes span the whole row (so they stay put as seekable grows) and are
+     clipped to the unseekable part. One tile is one horizontal period, so
+     shifting by a tile width loops seamlessly. */
+  &::after {
+    --stripe: color-mix(in srgb, var(--primary) 7%, transparent);
+    --tile: 11px;
+    content: "";
+    position: absolute;
+    inset: 0;
+    clip-path: inset(0 0 0 var(--seekable));
+    background: linear-gradient(
+        -45deg,
+        var(--stripe) 25%,
+        transparent 0 50%,
+        var(--stripe) 0 75%,
         transparent 0
       )
-      no-repeat,
-    repeating-linear-gradient(
-        -45deg,
-        color-mix(in srgb, var(--primary) 7%, transparent) 0 4px,
-        transparent 4px 8px
-      )
-      right / calc(100% - var(--seekable)) 100% no-repeat;
+      0 0 / var(--tile) var(--tile);
+  }
 }
 
-/* Shown on the playing row, and on others while hovered or dragged. */
-.queue-row:is(.current, .dragging, :hover) .seek-bg {
+/* Shown on the playing row, on others while hovered or dragged, and on
+   loading rows. */
+.queue-row:is(.current, .dragging, .downloading, :hover) .seek-bg {
   visibility: visible;
+}
+
+/* Loading: stripes drift slowly rightward. */
+.queue-row.downloading .seek-bg::after {
+  animation: stripes-drift 1.2s linear infinite;
+}
+
+@keyframes stripes-drift {
+  to {
+    background-position-x: var(--tile);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .queue-row.downloading .seek-bg::after {
+    animation: none;
+  }
 }
 
 .track-type {
