@@ -3,13 +3,11 @@ import { getLocalIp } from "./helpers";
 const localIp = getLocalIp();
 if (!localIp) throw "Unable to determine local IP";
 
-const isLocal = process.argv.includes("--local");
-const localHost = process.env.LOCALHOST;
 export const port = +process.env.PORT;
-export const appHost = isLocal ? localHost : localIp;
-export const appUrl = `http://${appHost}:${port}/`;
-// Bind every interface in LAN mode so the loopback OAuth callback below is reachable.
-export const listenHost = isLocal ? appHost : "0.0.0.0";
+// Stream URLs use the LAN address because AirPlay receivers fetch them directly.
+export const appUrl = `http://${localIp}:${port}/`;
+// Listen on every interface: LAN for AirPlay receivers, loopback for the OAuth callback below.
+export const listenHost = "0.0.0.0";
 // Google rejects raw IP redirect URIs and Spotify rejects "localhost", so OAuth
 // redirects always use the loopback IP literal. Sign in from this machine.
 export const oauthUrl = `http://127.0.0.1:${port}/`;

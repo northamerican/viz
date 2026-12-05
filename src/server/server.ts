@@ -1,6 +1,13 @@
 import express from "express";
 import compression from "compression";
-import { listenHost, port, projectRoot, appUrl, hlsDir } from "./consts";
+import {
+  listenHost,
+  port,
+  projectRoot,
+  appUrl,
+  oauthUrl,
+  hlsDir,
+} from "./consts";
 import { eventsPath, hlsPath, m3u8Path, serverEventNames } from "../consts";
 import { VideosDb } from "./db/VideosDb";
 import { HttpStatusCode } from "axios";
@@ -78,4 +85,6 @@ if (process.env.NODE_ENV === "production") {
   app.use(viteDevMiddleware);
 }
 
-app.listen(port, listenHost, () => console.log(`viz running at ${appUrl}`));
+app.listen(port, listenHost, () =>
+  console.log(`viz: open ${oauthUrl} · stream/AirPlay at ${appUrl}`)
+);

@@ -9,11 +9,11 @@ Live music video streams for spotify and youtube playlists.
 
 ## Usage
 - Run `yarn server`
-- Navigate to url
-- Stream via AirPlay using Safari
-
-## Development
-- Run `yarn server --local`
+- Open `http://127.0.0.1:1989` in Safari on the machine running the server (required for sign-in, see Config)
+- Stream via AirPlay using Safari. Stream URLs use the machine's LAN address
+  (printed at startup), because AirPlay receivers fetch the stream themselves.
+- The server listens on all interfaces, so anyone on the same network can open the app
+  and use the signed-in accounts. Avoid running it on untrusted networks.
 
 ## Production
 - See https://github.com/northamerican/viz/issues/46
