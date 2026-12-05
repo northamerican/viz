@@ -28,6 +28,7 @@ export const store: VizStore = reactive({
     maxQuality: null,
     receiverAspectRatio: null,
     displayAspectRatio: null,
+    widescreenFit: null,
   },
 
   async updateAppUrl() {

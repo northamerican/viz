@@ -1,4 +1,5 @@
 import { settingsDbName } from "../consts";
+import { widescreenFitCropAmount } from "../../consts";
 import sources from "../sources";
 import { VizSettingsDbType } from "../../types/VizStore";
 import { VizEventPreset } from "./adapters/VizEventAdapter";
@@ -11,6 +12,7 @@ const settingsDbDefault: VizSettingsDbType = {
     maxQuality: 720,
     receiverAspectRatio: 16 / 9,
     displayAspectRatio: 4 / 3,
+    widescreenFit: "letterbox",
   },
 };
 
@@ -34,7 +36,9 @@ export const SettingsDb = {
     return settingsDb.data;
   },
   get settings() {
-    return settingsDb.data.settings;
+    // lowdb only applies defaults when the file is missing, so settings added
+    // later (e.g. widescreenFit) would be undefined in existing files.
+    return { ...settingsDbDefault.settings, ...settingsDb.data.settings };
   },
   get sourceId() {
     return this.settings.sourceId;
@@ -45,5 +49,8 @@ export const SettingsDb = {
   get aspectRatioCorrectionFactor() {
     const { receiverAspectRatio, displayAspectRatio } = SettingsDb.settings;
     return receiverAspectRatio / displayAspectRatio;
+  },
+  get widescreenCropAmount() {
+    return widescreenFitCropAmount[SettingsDb.settings.widescreenFit] ?? 0;
   },
 };

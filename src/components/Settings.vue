@@ -3,6 +3,7 @@ import {
   displayAspectRatios,
   maxQualityOptions,
   receiverAspectRatios,
+  widescreenFitOptions,
 } from "../consts";
 import { store } from "../store";
 import { onDeleteVideos, onSaveSettings } from "./Settings.telefunc";
@@ -76,6 +77,24 @@ onMounted(() => {
               :key="ratio.label"
             >
               {{ ratio.label }}
+            </option>
+          </select>
+        </label>
+      </div>
+      <div>
+        <label>
+          Widescreen fit
+          <select
+            name="widescreenFit"
+            v-model="store.settings.widescreenFit"
+            @change="() => onSaveSettings(store.settings)"
+          >
+            <option
+              v-for="fit in widescreenFitOptions"
+              :value="fit.value"
+              :key="fit.value"
+            >
+              {{ fit.label }}
             </option>
           </select>
         </label>

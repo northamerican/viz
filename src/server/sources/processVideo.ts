@@ -3,7 +3,7 @@ import { join } from "path";
 import ffmpegPath from "ffmpeg-static";
 import { VideosDb } from "../db/VideosDb.ts";
 import { getSegmentDurations, durationTotal } from "../helpers.ts";
-import { aspectRatioFull } from "../../consts.ts";
+import { aspectRatioFull, aspectRatioWide } from "../../consts.ts";
 import {
   ffmpegLogLevel,
   ffmpegThreadQueueSize,
@@ -19,6 +19,8 @@ type AnalysisProcessParams = {
 };
 
 type FilterProcessParams = AnalysisProcessParams & {
+  sourceWidth: number;
+  sourceHeight: number;
   cropWidth?: number;
   cropX?: number;
   measured_I: string;
@@ -54,7 +56,7 @@ export async function analysisProcess({
     pid: analysisProcess.pid,
   });
 
-  const videoWidthRegex = /\s(\d+)x\d+[,\s]/;
+  const videoSizeRegex = /\s(\d+)x(\d+)[,\s]/;
   const cropdetectRegex = /w:(\d+).*x:(\d+)/;
   const cropdetectKey = "Parsed_cropdetect";
   const loudnormKey = "Parsed_loudnorm";
@@ -78,7 +80,7 @@ export async function analysisProcess({
       loudnormOutput = dataStr.match(loudnormRegex);
       return;
     }
-    if (videoWidthRegex.test(dataStr)) {
+    if (videoSizeRegex.test(dataStr)) {
       videoInfoOutput = dataStr;
     }
   });
@@ -99,7 +101,14 @@ export async function analysisProcess({
         );
       }
 
-      const isWidescreen = videoInfoOutput.includes("DAR 16:9");
+      // Assumes square pixels (YouTube's are), like the aspect correction does.
+      const [, sourceWidth, sourceHeight] = videoInfoOutput
+        .match(videoSizeRegex)
+        .map(Number);
+      // Measured rather than matched on ffmpeg's "DAR 16:9", which it reduces
+      // exactly (854x480 prints as DAR 427:240).
+      const isWidescreen =
+        Math.abs(sourceWidth / sourceHeight - aspectRatioWide) < 0.01;
 
       let cropWidth,
         cropX,
@@ -111,7 +120,7 @@ export async function analysisProcess({
 
       if (isWidescreen) {
         try {
-          const [, width] = videoInfoOutput.match(videoWidthRegex).map(Number);
+          const width = sourceWidth;
 
           const [, outputWidth, outputX] = cropdetectOutput
             .match(cropdetectRegex)
@@ -148,6 +157,8 @@ export async function analysisProcess({
       return resolve({
         videoId,
         logToConsole,
+        sourceWidth,
+        sourceHeight,
         cropWidth,
         cropX,
         measured_I,
@@ -160,9 +171,30 @@ export async function analysisProcess({
   });
 }
 
+/**
+ * Width to center-crop a picture to, cutting `cropAmount` of the width that
+ * keeps it from filling the display (0 = letterbox, 1 = fill). Pictures no
+ * wider than the display are left alone. Returns 0 for no crop.
+ */
+export function widescreenCropWidth(
+  width: number,
+  height: number,
+  displayAspectRatio: number,
+  cropAmount: number
+) {
+  const fillWidth = height * displayAspectRatio;
+  if (!cropAmount || width <= fillWidth) return 0;
+  // Floor to even: never wider than the picture, and valid for 4:2:0 chroma.
+  const croppedWidth =
+    2 * Math.floor((width - cropAmount * (width - fillWidth)) / 2);
+  return croppedWidth < width ? croppedWidth : 0;
+}
+
 export async function filterProcess({
   videoId,
   logToConsole,
+  sourceWidth,
+  sourceHeight,
   cropWidth,
   cropX,
   measured_I,
@@ -176,11 +208,21 @@ export async function filterProcess({
   const hlsVideoDir = join(hlsDir, videoId);
   const videoFilePath = join(hlsVideoDir, `${videoId}.mp4`);
   const m3u8FilePath = join(hlsVideoDir, `${videoId}.m3u8`);
-  const { aspectRatioCorrectionFactor } = SettingsDb;
+  const { aspectRatioCorrectionFactor, widescreenCropAmount } = SettingsDb;
+  const { displayAspectRatio } = SettingsDb.settings;
   const shouldCrop = cropWidth && cropX;
   const shouldCorrectAspectRatio = aspectRatioCorrectionFactor !== 1;
+  // Cut before the aspect correction stretch, measured on the picture left
+  // after removing any pillarbox bars.
+  const fitWidth = widescreenCropWidth(
+    shouldCrop ? cropWidth : sourceWidth,
+    sourceHeight,
+    displayAspectRatio,
+    widescreenCropAmount
+  );
   const videoFilters = [
     shouldCrop ? `crop=${cropWidth}:ih:${cropX}:0` : "",
+    fitWidth ? `crop=${fitWidth}:ih` : "",
     shouldCorrectAspectRatio
       ? `scale=2*round((iw*${aspectRatioCorrectionFactor})/2):ih`
       : "",

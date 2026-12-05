@@ -10,6 +10,8 @@ import { SourceId } from "./VizSource";
 
 export type ReceiverAspectRatios = number;
 export type DisplayAspectRatios = number;
+/** How videos wider than the display are fit: bars, edges cut, or half of each. */
+export type WidescreenFit = "letterbox" | "hybrid" | "crop";
 
 export type VizSettings = {
   sourceId: SourceId;
@@ -17,6 +19,7 @@ export type VizSettings = {
   maxQuality: 720 | 1080 | 1440 | 2160;
   receiverAspectRatio: ReceiverAspectRatios;
   displayAspectRatio: DisplayAspectRatios;
+  widescreenFit: WidescreenFit;
 };
 
 export type VizStoreData = {

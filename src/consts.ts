@@ -1,3 +1,5 @@
+import type { WidescreenFit } from "./types/VizStore";
+
 export const m3u8Path = "/m3u8";
 export const hlsPath = "/hls";
 export const eventsPath = "/events";
@@ -31,6 +33,23 @@ export const receiverAspectRatios = [
     value: aspectRatioWide,
   },
 ];
+
+export const widescreenFitOptions: { label: string; value: WidescreenFit }[] = [
+  { label: "Letterbox", value: "letterbox" },
+  { label: "Hybrid", value: "hybrid" },
+  { label: "Crop", value: "crop" },
+];
+
+/**
+ * Share of the excess width cut from videos wider than the display: 0 keeps
+ * the whole picture (letterboxed), 1 cuts the sides until it fills the display.
+ * Hybrid on a 16:9 video on a 4:3 display gives 14:9, the broadcast compromise.
+ */
+export const widescreenFitCropAmount: Record<WidescreenFit, number> = {
+  letterbox: 0,
+  hybrid: 0.5,
+  crop: 1,
+};
 
 export const displayAspectRatios = [
   {
