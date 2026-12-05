@@ -9,7 +9,7 @@ import type {
 import ListItem from "./ListItem.vue";
 import ActionsMenu from "./ActionsMenu.vue";
 import QueueItemDialog from "./QueueItemDialog.vue";
-import QueueItemSeeker from "./QueueItemSeeker.vue";
+import QueueItemRow from "./QueueItemRow.vue";
 import { nextTick, onMounted, ref, watch } from "vue";
 import {
   onGetVideo,
@@ -26,17 +26,19 @@ import { store } from "../store";
 import players from "../players";
 import { onLoadPlaylist } from "./Playlists.telefunc";
 import { newTracksInterval } from "../consts";
-import { formatDuration, trackArtistsJoin } from "../helpers";
+import { formatDuration } from "../helpers";
 import { usePlayback } from "../composables/usePlayback";
 import { PlayerId } from "../types/VizPlayer";
 
-const { currentQueueItem, currentRange, seekableEnd } = usePlayback();
+const { currentQueueItem, currentRange, currentVideoTime, seekableEnd } =
+  usePlayback();
 const props = defineProps<{ queue: Queue }>();
 const queueItemDialogItem = ref<QueueItem>(null);
+// A getter, not the value: reading the playhead here would re-render the
+// whole queue on every timeupdate; only the playing row should.
+const getCurrentTime = () => currentVideoTime.value;
 
 // TODO separate queue items, sources
-
-const isInterstitial = (item: QueueItem) => item.type === "interstitial";
 
 // Filler runs aren't queue items, but show where they sit in the stream as a
 // single row each. afterQueueItemId null = filler before the first video.
@@ -47,42 +49,6 @@ const fillerAfter = (queueItemId: string | null): PlayoutRange[] =>
           range.type === "filler" && range.afterQueueItemId === queueItemId
       )
     : [];
-// Where the item starts in the stream, once the server has released it.
-const itemStart = (item: QueueItem): number | undefined =>
-  props.queue.active
-    ? store.playout?.ranges.find(
-        ({ type, queueItemId }) => type === "video" && queueItemId === item.id
-      )?.start
-    : undefined;
-// Released isn't enough: Safari only seeks up to seekableEnd (live hold-back).
-const canGoTo = (item: QueueItem) => {
-  const start = itemStart(item);
-  return start !== undefined && start <= seekableEnd.value;
-};
-const goTo = (item: QueueItem) => {
-  if (!canGoTo(item)) return;
-  // currentTime, not fastSeek: a keyframe snap could land in the previous item.
-  store.videoEl.currentTime = itemStart(item);
-};
-
-// The playing item shows its seeker; clicking a title shows that item's too
-// (e.g. to see how much of it is ready), until playback moves to another item.
-const selectedItemId = ref<string | null>(null);
-watch(
-  () => currentQueueItem.value?.id,
-  () => (selectedItemId.value = null)
-);
-const canSelect = (item: QueueItem) =>
-  props.queue.active && !!item.video?.duration;
-const selectItem = (item: QueueItem) => {
-  if (!canSelect(item)) return;
-  goTo(item);
-  selectedItemId.value = selectedItemId.value === item.id ? null : item.id;
-};
-const showsSeeker = (item: QueueItem) =>
-  canSelect(item) &&
-  (currentQueueItem.value === item || selectedItemId.value === item.id);
-
 const itemTypeIcon = (type: ItemType) => {
   switch (type) {
     case "interstitial":
@@ -244,39 +210,15 @@ onMounted(() => {
       </div>
     </ListItem>
     <template v-for="item in props.queue.items" :key="item.id">
-      <ListItem
-        :class="{
-          compact: isInterstitial(item),
-          'has-seeker': showsSeeker(item),
-        }"
-      >
-        <span class="track-type" v-text="itemTypeIcon(item.type)" />
-        <span v-if="currentQueueItem === item">▶</span>
-        <div class="track-info">
-          <strong
-            :class="['track-name', { clickable: canSelect(item) }]"
-            @click="selectItem(item)"
-            >{{ item.track.name }}</strong
-          >
-          <span class="track-state">
-            <span v-if="item.video?.downloading">⌛︎</span>
-            <span
-              v-else-if="item.video?.error || item.error"
-              :title="item.video?.error || item.error"
-              >❌</span
-            >
-            <span v-else-if="!item.video?.downloaded">❓</span>
-          </span>
-          <br />
-          <span v-if="!isInterstitial(item)">
-            {{ trackArtistsJoin(item.track.artists) }}
-          </span>
-        </div>
-        <div class="actions">
-          <ActionsMenu :options="queueItemActionsMenuOptions(item)" />
-        </div>
-        <QueueItemSeeker v-if="showsSeeker(item)" :item="item" />
-      </ListItem>
+      <QueueItemRow
+        :item="item"
+        :icon="itemTypeIcon(item.type)"
+        :actions="queueItemActionsMenuOptions(item)"
+        :queue-active="props.queue.active"
+        :is-current="currentQueueItem === item"
+        :get-current-time="getCurrentTime"
+        :seekable-end="seekableEnd"
+      />
       <ListItem
         v-for="range in fillerAfter(item.id)"
         :key="`filler-${range.start}`"
@@ -351,10 +293,6 @@ header {
 
 .queue-item {
   cursor: default;
-}
-
-.has-seeker {
-  flex-wrap: wrap;
 }
 
 .track-type {

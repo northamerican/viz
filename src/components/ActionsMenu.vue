@@ -35,7 +35,7 @@ const onChange = (event: Event) => {
 
 <style scoped>
 select {
-  width: 1rem;
+  width: 28px;
   font-size: 1rem;
   margin-left: auto;
 }

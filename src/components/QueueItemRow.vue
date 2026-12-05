@@ -1,0 +1,250 @@
+<script setup lang="ts">
+import type { QueueItem } from "Viz";
+import { computed, ref } from "vue";
+import { store } from "../store";
+import { trackArtistsJoin } from "../helpers";
+import ListItem from "./ListItem.vue";
+import ActionsMenu from "./ActionsMenu.vue";
+
+// One queue item. Its background doubles as a seeker over the item's own time
+// (0 → its duration): drag across the row to scrub, click to play it.
+const props = defineProps<{
+  item: QueueItem;
+  icon: string;
+  actions: InstanceType<typeof ActionsMenu>["$props"]["options"];
+  queueActive: boolean;
+  isCurrent: boolean;
+  /** Playhead (stream time). Only the current row reads it. */
+  getCurrentTime: () => number;
+  seekableEnd: number;
+}>();
+
+// Horizontal movement (px) before a press counts as a drag, not a click.
+const dragThreshold = 4;
+
+const isInterstitial = computed(() => props.item.type === "interstitial");
+
+// The item airs as one or more video ranges in the stream (filler can be
+// spliced in while it's still encoding), so item time maps across them.
+const ranges = computed(() =>
+  props.queueActive
+    ? (store.playout?.ranges.filter(
+        ({ type, queueItemId }) =>
+          type === "video" && queueItemId === props.item.id
+      ) ?? [])
+    : []
+);
+
+/** Stream time → item time (clamped to the item's released part). */
+const toItemTime = (streamTime: number) => {
+  let elapsed = 0;
+  for (const { start, end } of ranges.value) {
+    if (streamTime < start) return elapsed;
+    if (streamTime < end) return elapsed + streamTime - start;
+    elapsed += end - start;
+  }
+  return elapsed;
+};
+
+/** Item time → stream time, or undefined if not released yet. */
+const toStreamTime = (itemTime: number) => {
+  let remaining = itemTime;
+  for (const { start, end } of ranges.value) {
+    if (remaining <= end - start) return start + remaining;
+    remaining -= end - start;
+  }
+  return undefined;
+};
+
+// While encoding, duration counts what's encoded so far, so the bar grows.
+const duration = computed(() =>
+  Math.max(props.item.video?.duration ?? 0, toItemTime(Infinity))
+);
+// Released isn't enough: Safari only seeks up to seekableEnd (live hold-back).
+const seekable = computed(() => toItemTime(props.seekableEnd));
+const playable = computed(() => seekable.value > 0);
+
+const dragTime = ref<number | null>(null);
+const played = computed(() => {
+  if (dragTime.value !== null) return dragTime.value;
+  return props.isCurrent ? toItemTime(props.getCurrentTime()) : 0;
+});
+
+const percentOfDuration = (seconds: number) =>
+  duration.value ? `${Math.min(100, (seconds / duration.value) * 100)}%` : "0%";
+const fill = computed(() => ({
+  "--played": percentOfDuration(played.value),
+  "--seekable": percentOfDuration(seekable.value),
+}));
+
+const seek = (itemTime: number) => {
+  const streamTime = toStreamTime(itemTime);
+  if (streamTime === undefined) return;
+  const time = Math.min(streamTime, props.seekableEnd);
+  const { videoEl } = store;
+  if (videoEl.fastSeek) videoEl.fastSeek(time);
+  else videoEl.currentTime = time;
+};
+
+/** Item time under the pointer, capped at what's seekable. */
+const itemTimeAt = (e: PointerEvent) => {
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  const fraction = Math.min(
+    1,
+    Math.max(0, (e.clientX - rect.left) / rect.width)
+  );
+  return Math.min(fraction * duration.value, seekable.value);
+};
+
+/** Show the fill at itemTime right away, ahead of the player's timeupdate. */
+const seekShowing = (itemTime: number) => {
+  clearTimeout(dragTimeReset);
+  dragTime.value = itemTime;
+  seek(itemTime);
+};
+
+// Clicking the playing item seeks to the click; any other item starts from
+// its top. Either way it plays.
+const play = (e: PointerEvent) => {
+  if (!playable.value) return;
+  const { videoEl } = store;
+  if (props.isCurrent) seekShowing(itemTimeAt(e));
+  // currentTime, not fastSeek: a keyframe snap could land in the previous item.
+  else videoEl.currentTime = ranges.value[0].start;
+  videoEl.play().catch(() => {});
+};
+
+let gesture: { startX: number; dragging: boolean } | null = null;
+let dragTimeReset: ReturnType<typeof setTimeout> | undefined;
+
+const onPointerDown = (e: PointerEvent) => {
+  if (e.button !== 0) return;
+  if ((e.target as Element).closest(".actions")) return;
+  gesture = { startX: e.clientX, dragging: false };
+  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+};
+
+const onPointerMove = (e: PointerEvent) => {
+  if (!gesture) return;
+  if (!gesture.dragging) {
+    if (Math.abs(e.clientX - gesture.startX) < dragThreshold) return;
+    if (!playable.value) return;
+    gesture.dragging = true;
+  }
+  seekShowing(itemTimeAt(e));
+};
+
+const onPointerUp = (e: PointerEvent) => {
+  if (gesture && !gesture.dragging) play(e);
+  endGesture();
+};
+
+const endGesture = () => {
+  gesture = null;
+  // Hold the dragged position until the player reports the seek, so the fill
+  // doesn't flash back (or vanish, if the row only now becomes current).
+  dragTimeReset = setTimeout(() => (dragTime.value = null), 500);
+};
+</script>
+
+<template>
+  <ListItem
+    :class="[
+      'queue-row',
+      {
+        compact: isInterstitial,
+        current: isCurrent,
+        dragging: dragTime !== null,
+        playable,
+        unplayable: !playable,
+      },
+    ]"
+    :style="fill"
+    @pointerdown="onPointerDown"
+    @pointermove="onPointerMove"
+    @pointerup="onPointerUp"
+    @pointercancel="endGesture"
+  >
+    <div v-if="queueActive" class="seek-bg" aria-hidden="true" />
+    <span class="track-type" v-text="icon" />
+    <span v-if="isCurrent">▶</span>
+    <div class="track-info">
+      <strong class="track-name">{{ item.track.name }}</strong>
+      <span class="track-state">
+        <span v-if="item.video?.downloading">⌛︎</span>
+        <span
+          v-else-if="item.video?.error || item.error"
+          :title="item.video?.error || item.error"
+          >❌</span
+        >
+        <span v-else-if="!item.video?.downloaded">❓</span>
+      </span>
+      <br />
+      <span v-if="!isInterstitial">
+        {{ trackArtistsJoin(item.track.artists) }}
+      </span>
+    </div>
+    <div class="actions">
+      <ActionsMenu :options="actions" />
+    </div>
+  </ListItem>
+</template>
+
+<style scoped>
+.queue-row {
+  position: relative;
+  /* Own stacking context: the z-index -1 background sits above the row's
+     hover background but under its content. */
+  isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+  /* Vertical swipes scroll the list; horizontal ones scrub. */
+  touch-action: pan-y;
+
+  &.playable {
+    cursor: pointer;
+  }
+
+  /* Not in the stream yet (or can't air): dimmed but still readable. */
+  &.unplayable {
+    color: color-mix(in srgb, var(--primary) 65%, var(--background));
+  }
+}
+
+/* played | seekable | not seekable yet (striped) */
+.seek-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  visibility: hidden;
+  background:
+    linear-gradient(
+        to right,
+        color-mix(in srgb, var(--primary) 12%, transparent) 0 var(--played),
+        transparent 0
+      )
+      no-repeat,
+    repeating-linear-gradient(
+        -45deg,
+        color-mix(in srgb, var(--primary) 7%, transparent) 0 4px,
+        transparent 4px 8px
+      )
+      right / calc(100% - var(--seekable)) 100% no-repeat;
+}
+
+/* Shown on the playing row, and on others while hovered or dragged. */
+.queue-row:is(.current, .dragging, :hover) .seek-bg {
+  visibility: visible;
+}
+
+.track-type {
+  margin-right: 0.5em;
+}
+
+.track-info {
+  .track-state::before {
+    content: " ";
+  }
+}
+</style>
