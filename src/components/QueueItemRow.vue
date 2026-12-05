@@ -186,23 +186,30 @@ const endGesture = () => {
       class="seek-bg"
       aria-hidden="true"
     />
-    <span class="track-type" v-text="icon" />
-    <span v-if="isCurrent">▶</span>
+    <span class="track-type" v-text="isCurrent ? '▶' : icon" />
     <div class="track-info">
-      <strong class="track-name">{{ item.track.name }}</strong>
-      <!-- Loading shows as the moving stripes in .seek-bg instead. -->
-      <span v-if="!item.video?.downloading" class="track-state">
-        <span
-          v-if="item.video?.error || item.error"
-          :title="item.video?.error || item.error"
-          >❌</span
-        >
-        <span v-else-if="!item.video?.downloaded">❓</span>
-      </span>
-      <br />
-      <span v-if="!isInterstitial">
-        {{ trackArtistsJoin(item.track.artists) }}
-      </span>
+      <div class="track-title">
+        <strong
+          class="track-name"
+          :title="item.track.name"
+          v-text="item.track.name"
+        />
+        <!-- Loading shows as the moving stripes in .seek-bg instead. -->
+        <span v-if="!item.video?.downloading" class="track-state">
+          <span
+            v-if="item.video?.error || item.error"
+            :title="item.video?.error || item.error"
+            >❌</span
+          >
+          <span v-else-if="!item.video?.downloaded">❓</span>
+        </span>
+      </div>
+      <span
+        v-if="!isInterstitial"
+        class="track-artists"
+        :title="trackArtistsJoin(item.track.artists)"
+        v-text="trackArtistsJoin(item.track.artists)"
+      />
     </div>
     <div class="actions">
       <ActionsMenu :options="actions" />
@@ -289,13 +296,39 @@ const endGesture = () => {
   }
 }
 
+/* Fixed width so swapping the type emoji for ▶ doesn't shift the text. */
 .track-type {
+  flex: none;
+  width: 1.25em;
+  text-align: center;
   margin-right: 0.5em;
 }
 
+/* Name and artists stay on one line each, cut off with an ellipsis. */
 .track-info {
-  .track-state::before {
-    content: " ";
+  /* Let the flex row shrink this below its text's width. */
+  flex: 1;
+  min-width: 0;
+
+  .track-title {
+    display: flex;
+    align-items: baseline;
+  }
+
+  .track-name,
+  .track-artists {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Status icon stays visible however long the name is. */
+  .track-state {
+    flex: none;
+    &:not(:empty) {
+      margin-left: 0.25em;
+    }
   }
 }
 </style>
