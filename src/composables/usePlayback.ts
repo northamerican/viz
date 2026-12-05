@@ -43,6 +43,9 @@ export function usePlayback() {
     timeEvents.forEach((eventType) => {
       store.videoEl.addEventListener(eventType, handleTimeUpdate);
     });
+    // Components mounted mid-playback (or while paused) start in sync.
+    isPlaying.value = !store.videoEl.paused;
+    handleTimeUpdate();
   };
 
   const cleanupListeners = () => {

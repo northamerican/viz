@@ -5,8 +5,9 @@ import { m3u8Path } from "../consts";
 import TvState from "./TvState.vue";
 import { usePlayback } from "../composables/usePlayback";
 import AirPlayControl from "./AirPlayControl.vue";
+import Seeker from "./Seeker.vue";
 import { useAirPlayState } from "../composables/useAirPlayState";
-import { trackArtistsJoin } from "../helpers";
+import { formatDuration, trackArtistsJoin } from "../helpers";
 const {
   currentVideoTime,
   isPlaying,
@@ -38,23 +39,11 @@ const mediaSrc = computed(() => {
 });
 
 // The bar spans everything queued, but only the released part is seekable.
-const seekTo = (e: Event) => {
-  const input = e.target as HTMLInputElement;
-  const time = Math.min(+input.value, seekableEnd.value);
-  if (time !== +input.value) input.value = String(time);
-  store.videoEl.fastSeek(time);
-};
+const seekTo = (time: number) => store.videoEl.fastSeek(time);
 
-const percentOfTotal = (seconds: number) =>
-  totalDuration.value
-    ? `${Math.min(100, (seconds / totalDuration.value) * 100)}%`
-    : "0%";
-const seekerFill = computed(() => ({
-  "--played": percentOfTotal(currentVideoTime.value),
-  "--seekable": percentOfTotal(seekableEnd.value),
-}));
-
-const currentTimeDisplay = computed(() => Math.round(currentVideoTime.value));
+const currentTimeDisplay = computed(() =>
+  formatDuration(currentVideoTime.value)
+);
 </script>
 
 <template>
@@ -78,19 +67,14 @@ const currentTimeDisplay = computed(() => Math.round(currentVideoTime.value));
         <small class="time-display time-display--current">{{
           currentTimeDisplay
         }}</small>
-        <input
-          class="seeker"
-          type="range"
+        <Seeker
           :value="currentVideoTime"
-          min="0"
-          step="0.1"
           :max="totalDuration"
-          :style="seekerFill"
-          title="Shaded: queued, not seekable yet"
-          @input="seekTo"
+          :seekable-max="seekableEnd"
+          @seek="seekTo"
         />
         <small class="time-display time-display--total">{{
-          totalDuration || "-"
+          totalDuration ? formatDuration(totalDuration) : "-"
         }}</small>
         <AirPlayControl />
         <TvState />
@@ -145,38 +129,10 @@ const currentTimeDisplay = computed(() => Math.round(currentVideoTime.value));
     height: 24px;
     gap: 10px;
 
-    /* played | seekable | queued (downloaded, not released into the stream yet) */
-    .seeker {
-      flex-grow: 1;
-      height: 6px;
-      border-radius: 3px;
-      appearance: none;
-      -webkit-appearance: none;
-      background: linear-gradient(
-        to right,
-        var(--primary) 0 var(--played),
-        color-mix(in srgb, var(--primary) 45%, transparent) 0 var(--seekable),
-        color-mix(in srgb, var(--primary) 15%, transparent) 0
-      );
-      cursor: pointer;
-    }
-    .seeker::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      background: var(--primary);
-    }
-    .seeker::-moz-range-thumb {
-      width: 14px;
-      height: 14px;
-      border: none;
-      border-radius: 50%;
-      background: var(--primary);
-    }
     .time-display {
       display: block;
-      width: 4em;
+      width: 5em;
+      font-variant-numeric: tabular-nums;
     }
     .time-display--current {
       text-align: right;

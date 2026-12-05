@@ -9,6 +9,7 @@ import type {
 import ListItem from "./ListItem.vue";
 import ActionsMenu from "./ActionsMenu.vue";
 import QueueItemDialog from "./QueueItemDialog.vue";
+import QueueItemSeeker from "./QueueItemSeeker.vue";
 import { nextTick, onMounted, ref, watch } from "vue";
 import {
   onGetVideo,
@@ -25,7 +26,7 @@ import { store } from "../store";
 import players from "../players";
 import { onLoadPlaylist } from "./Playlists.telefunc";
 import { newTracksInterval } from "../consts";
-import { trackArtistsJoin } from "../helpers";
+import { formatDuration, trackArtistsJoin } from "../helpers";
 import { usePlayback } from "../composables/usePlayback";
 import { PlayerId } from "../types/VizPlayer";
 
@@ -64,8 +65,24 @@ const goTo = (item: QueueItem) => {
   store.videoEl.currentTime = itemStart(item);
 };
 
-const formatDuration = (seconds: number) =>
-  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+// The playing item shows its seeker; clicking a title shows that item's too
+// (e.g. to see how much of it is ready), until playback moves to another item.
+const selectedItemId = ref<string | null>(null);
+watch(
+  () => currentQueueItem.value?.id,
+  () => (selectedItemId.value = null)
+);
+const canSelect = (item: QueueItem) =>
+  props.queue.active && !!item.video?.duration;
+const selectItem = (item: QueueItem) => {
+  if (!canSelect(item)) return;
+  goTo(item);
+  selectedItemId.value = selectedItemId.value === item.id ? null : item.id;
+};
+const showsSeeker = (item: QueueItem) =>
+  canSelect(item) &&
+  (currentQueueItem.value === item || selectedItemId.value === item.id);
+
 const itemTypeIcon = (type: ItemType) => {
   switch (type) {
     case "interstitial":
@@ -227,13 +244,18 @@ onMounted(() => {
       </div>
     </ListItem>
     <template v-for="item in props.queue.items" :key="item.id">
-      <ListItem :class="{ compact: isInterstitial(item) }">
+      <ListItem
+        :class="{
+          compact: isInterstitial(item),
+          'has-seeker': showsSeeker(item),
+        }"
+      >
         <span class="track-type" v-text="itemTypeIcon(item.type)" />
         <span v-if="currentQueueItem === item">▶</span>
         <div class="track-info">
           <strong
-            :class="['track-name', { clickable: canGoTo(item) }]"
-            @click="goTo(item)"
+            :class="['track-name', { clickable: canSelect(item) }]"
+            @click="selectItem(item)"
             >{{ item.track.name }}</strong
           >
           <span class="track-state">
@@ -253,6 +275,7 @@ onMounted(() => {
         <div class="actions">
           <ActionsMenu :options="queueItemActionsMenuOptions(item)" />
         </div>
+        <QueueItemSeeker v-if="showsSeeker(item)" :item="item" />
       </ListItem>
       <ListItem
         v-for="range in fillerAfter(item.id)"
@@ -328,6 +351,10 @@ header {
 
 .queue-item {
   cursor: default;
+}
+
+.has-seeker {
+  flex-wrap: wrap;
 }
 
 .track-type {
