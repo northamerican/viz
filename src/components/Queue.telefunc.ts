@@ -75,14 +75,14 @@ async function getNewTracks(
     playlistReference.account.id
   )?.isLoggedIn;
 
-  if (!playlistAccountLoggedIn) return;
+  if (!playlistAccountLoggedIn) return [];
 
   // Get playlist contents
   const { id, account } = playlistReference;
   const player = new playerApi[<PlayerId>account.player](account.id);
   const playlist = await player.getPlaylist(id);
 
-  if (!playlist) return;
+  if (!playlist) return [];
 
   // Only get tracks that are newly added to the playlist
   const queueItems = queue.items.filter(
@@ -125,6 +125,7 @@ export async function onUpdateQueueFromPlaylists(queueId: string) {
             videoId: null,
             removed: false,
             playlistId: trackPlaylists[playlistIndex].id,
+            accountId: trackPlaylists[playlistIndex].account.id,
             type: "track",
           }) as NewQueueItem
       )
@@ -142,11 +143,8 @@ export async function onUpdateQueueFromPlaylists(queueId: string) {
     return QueuesDb.addItems(queueId, newTrackQueueItems);
 
   const newInterstitials = await Promise.all(
-    trackPlaylists.map((playlist) => getNewTracks(queue, playlist))
+    interstitialsPlaylists.map((playlist) => getNewTracks(queue, playlist))
   );
-
-  if (!newInterstitials.length)
-    return QueuesDb.addItems(queueId, newTrackQueueItems);
 
   const newInterstitialQueueItems = newInterstitials
     .flatMap((playlist, playlistIndex) =>
@@ -157,11 +155,15 @@ export async function onUpdateQueueFromPlaylists(queueId: string) {
             videoId: null,
             removed: false,
             playlistId: interstitialsPlaylists[playlistIndex].id,
+            accountId: interstitialsPlaylists[playlistIndex].account.id,
             type: "interstitial",
           }) as NewQueueItem
       )
     )
     .sort((item1, item2) => item1.track.addedAt - item2.track.addedAt);
+
+  if (!newInterstitialQueueItems.length)
+    return QueuesDb.addItems(queueId, newTrackQueueItems);
 
   // Insert interstitials between new tracks
   const lastInterstitialCount =
