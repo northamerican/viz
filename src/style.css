@@ -62,16 +62,21 @@ header {
     min-height: 40px;
   }
 
+  /* Zero height and always laid out (just hidden), so showing it on hover
+     never resizes the row; Safari's select is taller than a compact row. */
   & .actions {
     margin-left: auto;
-    display: none;
+    display: flex;
+    align-items: center;
+    height: 0;
+    visibility: hidden;
   }
 
   &:hover {
     background: rgba(0, 0, 0, 15%);
 
     & .actions {
-      display: block;
+      visibility: visible;
     }
   }
 }
