@@ -1,16 +1,12 @@
-import type {
-  QueueItem,
-  QueuePlaylistReference,
-  NewQueueItem,
-  Queue,
-} from "Viz";
+import type { QueueItem, QueuePlaylistReference } from "Viz";
 import { SettingsDb } from "../server/db/SettingsDb";
 import { QueuesDb } from "../server/db/QueuesDb";
 import { PlayoutDb } from "../server/db/PlayoutDb";
-import playerApi from "../server/players";
-import { AccountsDb } from "../server/db/AccountsDb";
-import type { PlayerId } from "../types/VizPlayer";
-import { interstitalEveryTracksCount } from "../consts";
+import {
+  getNewPlaylistItems,
+  serialized,
+  withInterstitials,
+} from "../server/queueInterstitials";
 import { downloadQueue, getQueueItemVideo } from "../server/queueDownloader";
 
 export async function onGetVideo(queueItem: QueueItem) {
@@ -67,130 +63,19 @@ export async function onRemovePlaylistReference(
   await QueuesDb.removePlaylist(queueId, playlistId);
 }
 
-async function getNewTracks(
-  queue: Queue,
-  playlistReference: QueuePlaylistReference
-) {
-  const playlistAccountLoggedIn = AccountsDb.account(
-    playlistReference.account.id
-  )?.isLoggedIn;
-
-  if (!playlistAccountLoggedIn) return [];
-
-  // Get playlist contents
-  const { id, account } = playlistReference;
-  const player = new playerApi[<PlayerId>account.player](account.id);
-  const playlist = await player.getPlaylist(id);
-
-  if (!playlist) return [];
-
-  // Only get tracks that are newly added to the playlist
-  const queueItems = queue.items.filter(
-    (item) => !item.removed && item.playlistId === playlistReference.id
-  );
-  const latestAddedAt = Math.max(
-    ...queueItems.map((item) => item.track.addedAt)
-  );
-  // TODO handle generated playlists where all tracks have  addedAt: 0.
-  const existingTrackIds = queue.items.map((item) => item.track.id);
-  const newTracks = playlist.tracks.filter(
-    (track) =>
-      // Track added after the latest added track
-      track.addedAt >= latestAddedAt &&
-      // Is not already in the list
-      !existingTrackIds.includes(track.id)
-  );
-
-  return newTracks;
-}
-
+/**
+ * Add new tracks from the queue's track playlists with "Updates Queue" on,
+ * with interstitials woven in. Interstitials only arrive with new tracks here;
+ * tracks added by hand get theirs in onAddItemsToQueue.
+ */
 export async function onUpdateQueueFromPlaylists(queueId: string) {
-  // Tracks
-  const queue = QueuesDb.getQueue(queueId);
-  const { playlists } = queue;
-
-  const trackPlaylists = playlists.filter(
-    (playlist) => playlist.type === "track" && playlist.updatesQueue
-  );
-  const newTracks = await Promise.all(
-    trackPlaylists.map((playlist) => getNewTracks(queue, playlist))
-  );
-
-  const newTrackQueueItems = newTracks
-    .flatMap((playlist, playlistIndex) =>
-      playlist.map(
-        (track) =>
-          ({
-            track,
-            videoId: null,
-            removed: false,
-            playlistId: trackPlaylists[playlistIndex].id,
-            accountId: trackPlaylists[playlistIndex].account.id,
-            type: "track",
-          }) as NewQueueItem
-      )
-    )
-    .sort((item1, item2) => item1.track.addedAt - item2.track.addedAt);
-
-  if (!newTrackQueueItems.length) return;
-
-  // Interstitials
-  const interstitialsPlaylists = playlists.filter(
-    (playlist) => playlist.type === "interstitial" && playlist.updatesQueue
-  );
-
-  if (!interstitialsPlaylists.length)
-    return QueuesDb.addItems(queueId, newTrackQueueItems);
-
-  const newInterstitials = await Promise.all(
-    interstitialsPlaylists.map((playlist) => getNewTracks(queue, playlist))
-  );
-
-  const newInterstitialQueueItems = newInterstitials
-    .flatMap((playlist, playlistIndex) =>
-      playlist.map(
-        (track) =>
-          ({
-            track,
-            videoId: null,
-            removed: false,
-            playlistId: interstitialsPlaylists[playlistIndex].id,
-            accountId: interstitialsPlaylists[playlistIndex].account.id,
-            type: "interstitial",
-          }) as NewQueueItem
-      )
-    )
-    .sort((item1, item2) => item1.track.addedAt - item2.track.addedAt);
-
-  if (!newInterstitialQueueItems.length)
-    return QueuesDb.addItems(queueId, newTrackQueueItems);
-
-  // Insert interstitials between new tracks
-  const lastInterstitialCount =
-    queue.items.length -
-    1 -
-    queue.items.findLastIndex((item) => item.type === "interstitial");
-
-  const shouldPrependInterstitial =
-    lastInterstitialCount >= interstitalEveryTracksCount;
-
-  const newQueueItems = [];
-  // Insert interstitial at the beginning if the queue is due for one
-  if (shouldPrependInterstitial) {
-    newQueueItems.push(newInterstitialQueueItems.shift());
-  }
-
-  newQueueItems.push(
-    ...newTrackQueueItems.flatMap((newTrackQueueItem, i) => {
-      const hasAvailableInterstitial = newInterstitialQueueItems.length;
-      const shouldInsertInterstitial =
-        (i + 1) % interstitalEveryTracksCount === 0;
-
-      return hasAvailableInterstitial && shouldInsertInterstitial
-        ? [newTrackQueueItem, newInterstitialQueueItems.shift()]
-        : newTrackQueueItem;
-    })
-  );
-
-  await QueuesDb.addItems(queueId, newQueueItems);
+  await serialized(async () => {
+    const queue = QueuesDb.getQueue(queueId);
+    const newTrackItems = await getNewPlaylistItems(queue, "track");
+    if (!newTrackItems.length) return;
+    await QueuesDb.addItems(
+      queueId,
+      await withInterstitials(queue, newTrackItems)
+    );
+  });
 }
