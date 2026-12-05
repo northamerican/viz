@@ -31,7 +31,7 @@ import { PlayerId } from "../types/VizPlayer";
 
 const { currentQueueItem, currentRange } = usePlayback();
 const props = defineProps<{ queue: Queue }>();
-const dialogQueueItem = ref<QueueItem>(null);
+const queueItemDialogItem = ref<QueueItem>(null);
 
 // TODO separate queue items, sources
 
@@ -122,11 +122,11 @@ const updateQueueFromPlaylist = () =>
   onUpdateQueueFromPlaylists(props.queue.id);
 
 const openQueueItemDialog = (queueItem: QueueItem) => {
-  dialogQueueItem.value = queueItem;
+  queueItemDialogItem.value = queueItem;
 };
 
 const closeQueueItemDialog = () => {
-  dialogQueueItem.value = null;
+  queueItemDialogItem.value = null;
 };
 
 const queueItemActionsMenuOptions = (queueItem: QueueItem) => [
@@ -288,7 +288,10 @@ onMounted(() => {
     </ListItem>
   </div>
   <div v-else>No items in queue.</div>
-  <QueueItemDialog :item="dialogQueueItem" :on-close="closeQueueItemDialog" />
+  <QueueItemDialog
+    :item="queueItemDialogItem"
+    :on-close="closeQueueItemDialog"
+  />
 </template>
 
 <style scoped>
