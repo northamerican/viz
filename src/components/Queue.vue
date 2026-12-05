@@ -202,8 +202,7 @@ onMounted(() => {
       :key="`filler-${range.start}`"
       class="compact standby"
     >
-      <span class="track-type">📺</span>
-      <span v-if="currentRange === range">▶</span>
+      <span class="track-type" v-text="currentRange === range ? '▶' : '📺'" />
       <div class="track-info">
         <strong class="track-name">Standby</strong>
         {{ formatDuration(range.end - range.start) }}
@@ -224,8 +223,7 @@ onMounted(() => {
         :key="`filler-${range.start}`"
         class="compact standby"
       >
-        <span class="track-type">📺</span>
-        <span v-if="currentRange === range">▶</span>
+        <span class="track-type" v-text="currentRange === range ? '▶' : '📺'" />
         <div class="track-info">
           <strong class="track-name">Standby</strong>
           {{ formatDuration(range.end - range.start) }}
@@ -301,7 +299,11 @@ header {
   -webkit-user-select: none;
 }
 
+/* Fixed width so swapping the type emoji for ▶ doesn't shift the text. */
 .track-type {
+  flex: none;
+  width: 1.25em;
+  text-align: center;
   margin-right: 0.5em;
 }
 
