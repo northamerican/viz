@@ -200,7 +200,7 @@ onMounted(() => {
     <ListItem
       v-for="range in fillerAfter(null)"
       :key="`filler-${range.start}`"
-      class="compact"
+      class="compact standby"
     >
       <span class="track-type">📺</span>
       <span v-if="currentRange === range">▶</span>
@@ -222,7 +222,7 @@ onMounted(() => {
       <ListItem
         v-for="range in fillerAfter(item.id)"
         :key="`filler-${range.start}`"
-        class="compact"
+        class="compact standby"
       >
         <span class="track-type">📺</span>
         <span v-if="currentRange === range">▶</span>
@@ -293,6 +293,12 @@ header {
 
 .queue-item {
   cursor: default;
+}
+
+/* Like queue item rows: dragging across them scrubs, not selects text. */
+.standby {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .track-type {

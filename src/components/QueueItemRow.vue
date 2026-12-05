@@ -1,13 +1,32 @@
+<script lang="ts">
+/** A row's scrub controls, so a drag that starts on one row can scrub
+ *  whichever row the pointer is over. */
+type Scrubber = {
+  /** Seek to the item time at clientX. False if this row can't be scrubbed. */
+  scrubAt: (clientX: number) => boolean;
+  /** Stop showing the dragged position: now, or once the player catches up. */
+  release: (immediately: boolean) => void;
+};
+const scrubbers = new WeakMap<Element, Scrubber>();
+
+/** Scrubber of the queue row at a viewport point, if any. */
+const scrubberAt = (x: number, y: number) => {
+  const row = document.elementFromPoint(x, y)?.closest(".queue-row");
+  return row ? scrubbers.get(row) : undefined;
+};
+</script>
+
 <script setup lang="ts">
 import type { QueueItem } from "Viz";
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { store } from "../store";
 import { trackArtistsJoin } from "../helpers";
 import ListItem from "./ListItem.vue";
 import ActionsMenu from "./ActionsMenu.vue";
 
 // One queue item. Its background doubles as a seeker over the item's own time
-// (0 → its duration): drag across the row to scrub, click to play it.
+// (0 → its duration): drag across the row to scrub, click to play it. A drag
+// can roam onto other rows and scrubs whichever one is under the pointer.
 const props = defineProps<{
   item: QueueItem;
   icon: string;
@@ -82,19 +101,24 @@ const seek = (itemTime: number) => {
   if (streamTime === undefined) return;
   const time = Math.min(streamTime, props.seekableEnd);
   const { videoEl } = store;
-  if (videoEl.fastSeek) videoEl.fastSeek(time);
+  // fastSeek only within the playing item: when entering another item, a
+  // keyframe snap could land in the previous one.
+  if (props.isCurrent && videoEl.fastSeek) videoEl.fastSeek(time);
   else videoEl.currentTime = time;
 };
 
-/** Pointer's horizontal position across the row, 0 → 1. */
-const fractionAt = (e: PointerEvent) => {
-  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  return Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+const row = ref<InstanceType<typeof ListItem> | null>(null);
+const rowEl = () => row.value?.$el as HTMLElement;
+
+/** Horizontal position of clientX across the row, 0 → 1. */
+const fractionAt = (clientX: number) => {
+  const rect = rowEl().getBoundingClientRect();
+  return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
 };
 
-/** Item time under the pointer, capped at what's seekable. */
-const itemTimeAt = (e: PointerEvent) =>
-  Math.min(fractionAt(e) * duration.value, seekable.value);
+/** Item time at clientX, capped at what's seekable. */
+const itemTimeAt = (clientX: number) =>
+  Math.min(fractionAt(clientX) * duration.value, seekable.value);
 
 // Hovered position, kept as a fraction so the cursor updates as the seekable
 // part grows under a still pointer.
@@ -118,33 +142,59 @@ const seekShowing = (itemTime: number) => {
 const play = (e: PointerEvent) => {
   if (!playable.value) return;
   const { videoEl } = store;
-  if (props.isCurrent) seekShowing(itemTimeAt(e));
+  if (props.isCurrent) seekShowing(itemTimeAt(e.clientX));
   // currentTime, not fastSeek: a keyframe snap could land in the previous item.
   else videoEl.currentTime = ranges.value[0].start;
   videoEl.play().catch(() => {});
 };
 
-let gesture: { startX: number; dragging: boolean } | null = null;
 let dragTimeReset: ReturnType<typeof setTimeout> | undefined;
+
+const scrubber: Scrubber = {
+  scrubAt(clientX) {
+    if (!playable.value) return false;
+    seekShowing(itemTimeAt(clientX));
+    return true;
+  },
+  release(immediately) {
+    clearTimeout(dragTimeReset);
+    if (immediately) dragTime.value = null;
+    // Hold the dragged position until the player reports the seek, so the
+    // fill doesn't flash back (or vanish, if the row only now becomes current).
+    else dragTimeReset = setTimeout(() => (dragTime.value = null), 500);
+  },
+};
+onMounted(() => scrubbers.set(rowEl(), scrubber));
+onBeforeUnmount(() => scrubbers.delete(rowEl()));
+
+/** Press on this row. target: the row being scrubbed, once dragging. */
+let gesture: { startX: number; dragging: boolean; target?: Scrubber } | null =
+  null;
 
 const onPointerDown = (e: PointerEvent) => {
   if (e.button !== 0) return;
   if ((e.target as Element).closest(".actions")) return;
   // Touch taps may not move first.
-  hoverFraction.value = fractionAt(e);
+  hoverFraction.value = fractionAt(e.clientX);
   gesture = { startX: e.clientX, dragging: false };
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 };
 
 const onPointerMove = (e: PointerEvent) => {
-  hoverFraction.value = fractionAt(e);
+  hoverFraction.value = fractionAt(e.clientX);
   if (!gesture) return;
   if (!gesture.dragging) {
     if (Math.abs(e.clientX - gesture.startX) < dragThreshold) return;
-    if (!playable.value) return;
     gesture.dragging = true;
   }
-  seekShowing(itemTimeAt(e));
+  // Pointer capture keeps events here, so find the row actually under it.
+  const target = scrubberAt(e.clientX, e.clientY);
+  // Off the rows or on one that can't play: hold the last position.
+  if (!target?.scrubAt(e.clientX)) return;
+  if (target !== gesture.target) {
+    gesture.target?.release(true);
+    gesture.target = target;
+  }
 };
 
 const onPointerUp = (e: PointerEvent) => {
@@ -153,15 +203,15 @@ const onPointerUp = (e: PointerEvent) => {
 };
 
 const endGesture = () => {
+  // A click seeks this row; a drag, whichever row it ended up scrubbing.
+  (gesture?.target ?? scrubber).release(false);
   gesture = null;
-  // Hold the dragged position until the player reports the seek, so the fill
-  // doesn't flash back (or vanish, if the row only now becomes current).
-  dragTimeReset = setTimeout(() => (dragTime.value = null), 500);
 };
 </script>
 
 <template>
   <ListItem
+    ref="row"
     :class="[
       'queue-row',
       {
