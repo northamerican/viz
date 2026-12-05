@@ -27,6 +27,17 @@ const ytDlpPath = (
   youtubedl as unknown as { constants: { YOUTUBE_DL_PATH: string } }
 ).constants.YOUTUBE_DL_PATH;
 
+// yt-dlp needs a JS runtime to solve YouTube's challenges (without one,
+// formats go missing and extraction is deprecated). It only enables deno by
+// default; use the Node running this server (challenge solver scripts are
+// bundled with the yt-dlp binary).
+const ytDlpArgs = [
+  "--js-runtimes",
+  `node:${process.execPath}`,
+  "--cookies-from-browser",
+  "safari",
+];
+
 const baseUrl = "https://www.youtube.com/watch?v=";
 const youtubeApi = google.youtube({
   version: "v3",
@@ -99,17 +110,21 @@ const downloadVideo: DownloadVideo = async ({ videoId, url }) => {
   const { maxQuality } = SettingsDb.settings;
   const logToConsole = false; // For debugging
 
-  if (!fs.existsSync(hlsVideoDir)) {
-    fs.mkdirSync(hlsVideoDir);
-  }
+  // Start from an empty dir: a previous encode's m3u8 would otherwise be read
+  // as this encode's progress (stale segment durations get aired, and its
+  // segment files are overwritten underneath the live playlist).
+  fs.rmSync(hlsVideoDir, { recursive: true, force: true });
+  fs.mkdirSync(hlsVideoDir);
 
   async function muxingProcess(): Promise<void> {
     console.log(`Downloading video ${videoId}...`);
 
     const ytdlOutput = await new Promise<{ stdout: string; stderr: string }>(
       (resolve, reject) => {
-        cp.exec(
-          `"${ytDlpPath}" "${url}" --cookies-from-browser "safari" --dump-single-json`,
+        cp.execFile(
+          ytDlpPath,
+          [url, ...ytDlpArgs, "--dump-single-json"],
+          { maxBuffer: 64 * 1024 * 1024 },
           (error, stdout, stderr) => {
             if (error) {
               console.error("yt-dlp error output:", stderr);
@@ -156,8 +171,7 @@ const downloadVideo: DownloadVideo = async ({ videoId, url }) => {
       "-",
       "--format",
       bestAudio.format_id,
-      "--cookies-from-browser",
-      "safari",
+      ...ytDlpArgs,
     ]);
 
     // Download video stream with cp.exec instead of youtubedl.exec
@@ -167,13 +181,20 @@ const downloadVideo: DownloadVideo = async ({ videoId, url }) => {
       "-",
       "--format",
       bestVideo.format_id,
-      "--cookies-from-browser",
-      "safari",
+      ...ytDlpArgs,
     ]);
 
     // Create readable streams from processes
     const audioStream = audioProcess.stdout;
     const videoStream = videoProcess.stdout;
+
+    // yt-dlp reports failures (bad cookies, unavailable format...) on stderr.
+    let ytDlpStderrTail = "";
+    for (const proc of [audioProcess, videoProcess]) {
+      proc.stderr.on("data", (data) => {
+        ytDlpStderrTail = (ytDlpStderrTail + data.toString()).slice(-500);
+      });
+    }
 
     // Handle errors on the processes themselves
     audioProcess.on("error", (err) => {
@@ -260,6 +281,14 @@ const downloadVideo: DownloadVideo = async ({ videoId, url }) => {
       muxingProcess.on("close", async (code) => {
         if (code === sigtermCode) {
           return reject(sigtermCode);
+        }
+        // Without this, a failed download fell through to analysis with no file.
+        if (code !== 0) {
+          return reject(
+            new Error(
+              `Download failed (ffmpeg mux ${code}): ${ytDlpStderrTail.trim()}`
+            )
+          );
         }
 
         resolve();

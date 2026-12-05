@@ -11,6 +11,7 @@ const serverEventMap: ServerEventMap = {
   "settings:write": "updateSettings",
   "queues:write": "updateQueues",
   "videos:write": "updateQueues",
+  "playout:write": "updatePlayout",
 };
 
 const eventSource = new EventSource(eventsPath);

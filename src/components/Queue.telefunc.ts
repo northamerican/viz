@@ -1,75 +1,38 @@
 import type {
   QueueItem,
   QueuePlaylistReference,
-  VideoInfo,
   NewQueueItem,
   Queue,
 } from "Viz";
-import { VideosDb } from "../server/db/VideosDb";
 import { SettingsDb } from "../server/db/SettingsDb";
 import { QueuesDb } from "../server/db/QueuesDb";
+import { PlayoutDb } from "../server/db/PlayoutDb";
 import playerApi from "../server/players";
 import { AccountsDb } from "../server/db/AccountsDb";
 import type { PlayerId } from "../types/VizPlayer";
 import { interstitalEveryTracksCount } from "../consts";
+import { downloadQueue, getQueueItemVideo } from "../server/queueDownloader";
 
 export async function onGetVideo(queueItem: QueueItem) {
-  const { track, id: queueItemId } = queueItem;
-  const { artists, name, videoId: trackVideoId } = track;
-  const artist = artists[0];
-
-  try {
-    const getVideoInfo = async (): Promise<VideoInfo> => {
-      // Get video directly via id
-      if (trackVideoId) {
-        console.log(`Getting video ${trackVideoId}`);
-        const { getVideoInfo } = SettingsDb.source;
-        return await getVideoInfo(queueItem.track.videoId);
-      }
-
-      // Get video id from name, artist
-      console.log(`Getting video for ${name} - ${artist}`);
-      const { createSearchQuery, searchVideo, getVideoInfoFromSearchResults } =
-        SettingsDb.source;
-      const searchQuery = createSearchQuery({ artist, name });
-      const videoSearchResults = await searchVideo(searchQuery);
-      const { videoId, url, thumbnail, alternateVideos } =
-        await getVideoInfoFromSearchResults(videoSearchResults);
-      return { videoId, url, thumbnail, alternateVideos };
-    };
-
-    const { videoId, url, thumbnail, alternateVideos } = await getVideoInfo();
-
-    await VideosDb.addVideo({
-      id: videoId,
-      source: SettingsDb.sourceId,
-      sourceUrl: url,
-      thumbnail,
-      alternateVideos,
-    });
-    await QueuesDb.editItem(queueItemId, { videoId });
-
-    return { videoId, url };
-  } catch (e) {
-    const error = e instanceof Error ? e.message : String(e);
-    console.error(error);
-
-    await QueuesDb.editItem(queueItemId, {
-      error,
-    });
-
-    return { videoId: null, url: null };
-  }
+  return getQueueItemVideo(queueItem);
 }
 
+/**
+ * Start downloading one video (manual "Get Video"). Returns right away; the
+ * download continues on the server and progress arrives via videos:write.
+ */
 export async function onDownloadVideo(videoId: string, url: string) {
   const { downloadVideo } = SettingsDb.source;
-  return await downloadVideo({ videoId, url });
+  downloadVideo({ videoId, url })
+    .catch((e) => console.error(`Download of ${videoId} failed:`, e))
+    // A manual download can block the queue loop (it skips a downloading
+    // item), so resume it afterwards.
+    .finally(() => downloadQueue());
 }
 
-export async function onGetNextDownloadableQueueItem() {
-  const queueItem = QueuesDb.nextDownloadableInQueue;
-  return queueItem;
+/** Kick the server-side queue downloader. Returns right away. */
+export async function onDownloadQueue() {
+  downloadQueue();
 }
 
 export async function onRemoveQueueItem(queueItemId: string) {
@@ -78,10 +41,15 @@ export async function onRemoveQueueItem(queueItemId: string) {
 
 export async function onClearQueue(queueId: string) {
   await QueuesDb.clearQueue(queueId);
+  await PlayoutDb.resetSession(queueId);
+  return PlayoutDb.summary;
 }
 
+/** Restart the stream from the top of the queue (new session → clients reload). */
 export async function onPlayQueue(queueId: string) {
   await QueuesDb.playQueue(queueId);
+  await PlayoutDb.resetSession(queueId);
+  return PlayoutDb.summary;
 }
 
 export async function onUpdatePlaylistReference(

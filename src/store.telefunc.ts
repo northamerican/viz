@@ -1,6 +1,8 @@
 import { AccountsDb } from "./server/db/AccountsDb";
 import { QueuesDb } from "./server/db/QueuesDb";
 import { SettingsDb } from "./server/db/SettingsDb";
+import { PlayoutDb } from "./server/db/PlayoutDb";
+import { ensureFiller } from "./server/filler";
 import { appUrl } from "./server/consts";
 
 export async function onGetAppUrl() {
@@ -17,4 +19,14 @@ export async function onGetQueuesWithVideos() {
 
 export async function onGetAccountsAsArray() {
   return AccountsDb.accountsAsArray;
+}
+
+export async function onGetPlayout() {
+  await PlayoutDb.read();
+  return PlayoutDb.summary;
+}
+
+/** Runs in the same context as queue downloads, so videos db writes don't collide. */
+export async function onEnsureFiller() {
+  ensureFiller();
 }

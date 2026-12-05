@@ -2,8 +2,6 @@ import { queuesDbName } from "../consts";
 import type {
   Queue,
   QueueItem,
-  SegmentInfo,
-  Video,
   QueuePlaylistReference,
   QueueWithVideos,
   NewQueueItem,
@@ -55,19 +53,6 @@ export const QueuesDb = {
 
   get activeQueueWithVideos(): QueueWithVideos {
     return this.getQueueWithVideos(this.activeQueue.id);
-  },
-
-  get activeQueueSegmentInfo(): SegmentInfo[] {
-    const activeQueueVideos = this.activeQueueWithVideos.items.flatMap(
-      (item): Video[] => (item.video ? [item.video] : [])
-    );
-    return activeQueueVideos.flatMap(({ segmentDurations, id }) => {
-      return segmentDurations.map((duration, segmentIndex) => ({
-        segmentIndex,
-        videoId: id,
-        duration,
-      }));
-    });
   },
 
   get nextDownloadableInQueue(): QueueItem {

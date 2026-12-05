@@ -26,9 +26,9 @@ export const useMediaSessionMetadata = () => {
           "384x384",
           "512x512",
         ].map((sizes) => ({
-          src: queueItem.video.thumbnail?.url || vizLogo,
+          src: queueItem.video?.thumbnail?.url || vizLogo,
           sizes,
-          type: queueItem.video.thumbnail ? "image/jpeg" : "image/png",
+          type: queueItem.video?.thumbnail ? "image/jpeg" : "image/png",
         })),
       });
     }

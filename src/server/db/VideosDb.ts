@@ -1,4 +1,4 @@
-import { videosDbName } from "../consts";
+import { fillerVideoId, videosDbName } from "../consts";
 import type { AddVideoProps, Video, Videos } from "Viz";
 import { processExists } from "process-exists";
 import { VizEventPreset } from "./adapters/VizEventAdapter";
@@ -32,6 +32,12 @@ export const VideosDb = {
 
   getVideo(videoId: string) {
     return this.videos[videoId];
+  },
+
+  /** The filler video, once downloaded and encoded like any other video. */
+  get fillerVideo(): Video | null {
+    const video = this.getVideo(fillerVideoId);
+    return video?.downloaded && video.segmentDurations.length ? video : null;
   },
 
   async killVideoProcess(videoId: string) {

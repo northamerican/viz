@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import type { Queue, QueueItem, QueuePlaylistReference, ItemType } from "Viz";
+import type {
+  Queue,
+  QueueItem,
+  QueuePlaylistReference,
+  ItemType,
+  PlayoutRange,
+} from "Viz";
 import ListItem from "./ListItem.vue";
 import ActionsMenu from "./ActionsMenu.vue";
 import QueueItemDialog from "./QueueItemDialog.vue";
-import { onMounted, ref, watch } from "vue";
+import { nextTick, onMounted, ref, watch } from "vue";
 import {
   onGetVideo,
   onDownloadVideo,
   onRemoveQueueItem,
   onPlayQueue,
   onUpdateQueueFromPlaylists,
-  onGetNextDownloadableQueueItem,
+  onDownloadQueue,
   onClearQueue,
   onUpdatePlaylistReference,
   onRemovePlaylistReference,
@@ -23,13 +29,25 @@ import { trackArtistsJoin } from "../helpers";
 import { usePlayback } from "../composables/usePlayback";
 import { PlayerId } from "../types/VizPlayer";
 
-const { currentQueueItem } = usePlayback();
+const { currentQueueItem, currentRange } = usePlayback();
 const props = defineProps<{ queue: Queue }>();
 const dialogQueueItem = ref<QueueItem>(null);
 
 // TODO separate queue items, sources
 
 const isInterstitial = (item: QueueItem) => item.type === "interstitial";
+
+// Filler runs aren't queue items, but show where they sit in the stream as a
+// single row each. afterQueueItemId null = filler before the first video.
+const fillerAfter = (queueItemId: string | null): PlayoutRange[] =>
+  props.queue.active
+    ? (store.playout?.ranges ?? []).filter(
+        (range) =>
+          range.type === "filler" && range.afterQueueItemId === queueItemId
+      )
+    : [];
+const formatDuration = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const itemTypeIcon = (type: ItemType) => {
   switch (type) {
     case "interstitial":
@@ -67,7 +85,9 @@ const removeItem = async (queueItem: QueueItem) => {
 };
 
 const playQueue = async () => {
-  await onPlayQueue(props.queue.id);
+  // New stream session: the player's src changes to the new session's URL.
+  store.playout = await onPlayQueue(props.queue.id);
+  await nextTick();
   const { videoEl } = store;
   videoEl.load();
   if (videoEl.fastSeek) {
@@ -78,29 +98,22 @@ const playQueue = async () => {
   videoEl.play();
 };
 
+// Both return right away: downloads run on the server, and progress arrives
+// through videos:write / queues:write events.
 const downloadVideo = async (queueItem: QueueItem) => {
   const { videoId, url } = await onGetVideo(queueItem);
   if (!videoId) return;
   await onDownloadVideo(videoId, url);
-  if (store.videoEl.currentTime === 0) {
-    playQueue();
-  }
 };
 
-const downloadQueue = async () => {
-  if (store.settings.downloadQueueItems) {
-    const queueItem = await onGetNextDownloadableQueueItem();
-    if (queueItem) {
-      await downloadVideo(queueItem);
-      // Recursive function
-      downloadQueue();
-    }
-  }
+const downloadQueue = () => {
+  if (store.settings.downloadQueueItems) onDownloadQueue();
 };
 
 const clearQueue = async () => {
   const { videoEl } = store;
-  await onClearQueue(props.queue.id);
+  store.playout = await onClearQueue(props.queue.id);
+  await nextTick();
   videoEl.pause();
   videoEl.load();
 };
@@ -184,36 +197,58 @@ onMounted(() => {
   </div>
   <div class="queue-item" v-if="props.queue.items.length">
     <ListItem
-      v-for="item in props.queue.items"
-      :key="item.id"
-      :class="{ compact: isInterstitial(item) }"
+      v-for="range in fillerAfter(null)"
+      :key="`filler-${range.start}`"
+      class="compact"
     >
-      <span class="track-type" v-text="itemTypeIcon(item.type)" />
-      <span v-if="currentQueueItem === item">▶</span>
+      <span class="track-type">📺</span>
+      <span v-if="currentRange === range">▶</span>
       <div class="track-info">
-        <strong
-          :class="['track-name', { clickable: item.video?.downloaded }]"
-          @click="item.video?.downloaded ? openQueueItemDialog(item) : null"
-          >{{ item.track.name }}</strong
-        >
-        <span class="track-state">
-          <span v-if="item.video?.downloading">⌛︎</span>
-          <span
-            v-else-if="item.video?.error || item.error"
-            :title="item.video?.error || item.error"
-            >❌</span
-          >
-          <span v-else-if="!item.video?.downloaded">❓</span>
-        </span>
-        <br />
-        <span v-if="!isInterstitial(item)">
-          {{ trackArtistsJoin(item.track.artists) }}
-        </span>
-      </div>
-      <div class="actions">
-        <ActionsMenu :options="queueItemActionsMenuOptions(item)" />
+        <strong class="track-name">Standby</strong>
+        {{ formatDuration(range.end - range.start) }}
       </div>
     </ListItem>
+    <template v-for="item in props.queue.items" :key="item.id">
+      <ListItem :class="{ compact: isInterstitial(item) }">
+        <span class="track-type" v-text="itemTypeIcon(item.type)" />
+        <span v-if="currentQueueItem === item">▶</span>
+        <div class="track-info">
+          <strong
+            :class="['track-name', { clickable: item.video?.downloaded }]"
+            @click="item.video?.downloaded ? openQueueItemDialog(item) : null"
+            >{{ item.track.name }}</strong
+          >
+          <span class="track-state">
+            <span v-if="item.video?.downloading">⌛︎</span>
+            <span
+              v-else-if="item.video?.error || item.error"
+              :title="item.video?.error || item.error"
+              >❌</span
+            >
+            <span v-else-if="!item.video?.downloaded">❓</span>
+          </span>
+          <br />
+          <span v-if="!isInterstitial(item)">
+            {{ trackArtistsJoin(item.track.artists) }}
+          </span>
+        </div>
+        <div class="actions">
+          <ActionsMenu :options="queueItemActionsMenuOptions(item)" />
+        </div>
+      </ListItem>
+      <ListItem
+        v-for="range in fillerAfter(item.id)"
+        :key="`filler-${range.start}`"
+        class="compact"
+      >
+        <span class="track-type">📺</span>
+        <span v-if="currentRange === range">▶</span>
+        <div class="track-info">
+          <strong class="track-name">Standby</strong>
+          {{ formatDuration(range.end - range.start) }}
+        </div>
+      </ListItem>
+    </template>
     <hr />
     <h3>Sources</h3>
     <ListItem

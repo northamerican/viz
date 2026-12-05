@@ -2,6 +2,7 @@ import { reactive } from "vue";
 import {
   onGetAccountsAsArray,
   onGetAppUrl,
+  onGetPlayout,
   onGetQueuesWithVideos,
   onGetSettings,
 } from "./store.telefunc";
@@ -12,6 +13,7 @@ export const store: VizStore = reactive({
   appUrl: "",
   accounts: [],
   queues: [],
+  playout: null,
   view: {
     // Library
     account: null,
@@ -39,5 +41,8 @@ export const store: VizStore = reactive({
   },
   async updateQueues() {
     this.queues = await onGetQueuesWithVideos();
+  },
+  async updatePlayout() {
+    this.playout = await onGetPlayout();
   },
 });

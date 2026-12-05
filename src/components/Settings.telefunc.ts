@@ -2,6 +2,9 @@ import { readdirSync, rmSync } from "fs";
 import { VideosDb } from "../server/db/VideosDb";
 import { hlsDir } from "../server/consts";
 import { SettingsDb } from "../server/db/SettingsDb";
+import { PlayoutDb } from "../server/db/PlayoutDb";
+import { QueuesDb } from "../server/db/QueuesDb";
+import { ensureFiller } from "../server/filler";
 import { store } from "../store";
 
 export async function onSaveSettings(settings: typeof store.settings) {
@@ -38,4 +41,8 @@ export async function onDeleteVideos() {
   readdirSync(hlsDir).forEach((f) =>
     rmSync(`${hlsDir}/${f}`, { recursive: true })
   );
+
+  // Published segments are gone: start a new stream and rebuild the filler.
+  await PlayoutDb.resetSession(QueuesDb.activeQueue?.id ?? null);
+  ensureFiller();
 }

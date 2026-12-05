@@ -8,6 +8,7 @@ export const serverEventNames = [
   "queues:write",
   "settings:write",
   "videos:write",
+  "playout:write",
 ] as const;
 
 export const interstitalEveryTracksCount = 2;

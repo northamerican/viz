@@ -1,56 +1,69 @@
-import { hlsSegmentPath } from "./consts";
-import { QueuesDb } from "./db/QueuesDb";
-import { VideosDb } from "./db/VideosDb";
+import { hlsSegmentPath, pinnedTargetDuration } from "./consts";
+import { PlayoutDb } from "./db/PlayoutDb";
+import { publish } from "./playout";
 
-// TODO append onto cached string if needed due to performance
-
-// Include segments within this many ms ahead of the current stream play position
-const streamBufferTime = 45000;
+let warnedTargetDuration = 0;
 
 export async function vizM3u8() {
-  await Promise.all([QueuesDb.read(), VideosDb.read()]);
+  await publish();
+  await PlayoutDb.read();
 
-  let totalDuration = 0;
-  let tsSegments = "";
+  const { entries, startTime, offAir, clock } = PlayoutDb.session;
+  const allDurations = entries.flatMap(({ durations }) => durations);
+  const totalDuration = allDurations.reduce((total, d) => total + d, 0);
 
-  const { activeQueueSegmentInfo, activeQueue } = QueuesDb;
-  const { startTime } = activeQueue;
-  const now = Date.now();
-  const startTimeOffset = (now - startTime) / 1000;
-  // TODO probably not needed if ffmpeg is capping segments to x seconds
-  const longestSegmentDuration =
-    Math.ceil(
-      Math.max(...activeQueueSegmentInfo.map(({ duration }) => duration))
-    ) || 10;
-
-  const m3uHeaders = `#EXTM3U
-#EXT-X-VERSION:3
-#EXT-X-TARGETDURATION:${longestSegmentDuration}
-#EXT-X-MEDIA-SEQUENCE:0
-#EXT-X-INDEPENDENT-SEGMENTS
-#EXT-X-START:TIME-OFFSET=${startTimeOffset}`;
-
-  let isFirstSegment = true;
-
-  for (const { videoId, duration, segmentIndex } of activeQueueSegmentInfo) {
-    const timeOffset = startTime + 1000 * totalDuration;
-    totalDuration += duration;
-
-    const latestSegmentTime = now + streamBufferTime;
-    const excludeSegment = latestSegmentTime < timeOffset;
-    if (excludeSegment) break;
-
-    const discontinuity =
-      segmentIndex === 0 && !isFirstSegment ? "\n#EXT-X-DISCONTINUITY" : "";
-    // The trailing comma is required by the HLS spec (and enforced by tvOS).
-    const infDuration = `#EXTINF:${duration.toFixed(6)},`;
-    const tsUrl = hlsSegmentPath(videoId, segmentIndex);
-
-    tsSegments += [discontinuity, infDuration, tsUrl].join("\n");
-    isFirstSegment = false;
+  // Apple requires TARGETDURATION to never change during a live playlist, so it
+  // is pinned; it only grows if an older (pre-keyframe-forcing) encode is aired.
+  const longestSegment = Math.ceil(Math.max(0, ...allDurations));
+  const targetDuration = Math.max(pinnedTargetDuration, longestSegment);
+  if (
+    targetDuration > pinnedTargetDuration &&
+    targetDuration > warnedTargetDuration
+  ) {
+    warnedTargetDuration = targetDuration;
+    console.warn(
+      `Segment of ${longestSegment}s exceeds pinned target duration; re-download that video to re-encode it.`
+    );
   }
 
-  // TODO append endless stream of Viz logo at the end until something new is queued
+  // New clients join at the channel clock (what's airing now), but never closer
+  // to the end than Apple's 3-target-duration live hold-back, so they start
+  // with runway.
+  const channelPosition = clock ?? Math.max(0, (Date.now() - startTime) / 1000);
+  const startOffset = Math.min(
+    channelPosition,
+    Math.max(0, totalDuration - 3 * targetDuration)
+  );
 
-  return [m3uHeaders, tsSegments].join("\n");
+  const lines = [
+    "#EXTM3U",
+    "#EXT-X-VERSION:3",
+    `#EXT-X-TARGETDURATION:${targetDuration}`,
+    "#EXT-X-MEDIA-SEQUENCE:0",
+    "#EXT-X-PLAYLIST-TYPE:EVENT",
+    "#EXT-X-INDEPENDENT-SEGMENTS",
+    `#EXT-X-START:TIME-OFFSET=${startOffset.toFixed(3)}`,
+  ];
+
+  entries.forEach((entry, entryIndex) => {
+    entry.durations.forEach((duration, i) => {
+      const segmentIndex =
+        entry.type === "filler"
+          ? (entry.firstSegment + i) % entry.loopLength
+          : entry.firstSegment + i;
+      // Timestamps restart at every entry and every filler loop.
+      const isEntryStart = i === 0 && entryIndex > 0;
+      const isLoopRestart =
+        entry.type === "filler" && i > 0 && segmentIndex === 0;
+      if (isEntryStart || isLoopRestart) lines.push("#EXT-X-DISCONTINUITY");
+      // The trailing comma is required by the HLS spec (and enforced by tvOS).
+      lines.push(`#EXTINF:${duration.toFixed(6)},`);
+      lines.push(hlsSegmentPath(entry.videoId, segmentIndex));
+    });
+  });
+
+  // Only after a long idle: tells players the stream is over (no endless spinner).
+  if (offAir) lines.push("#EXT-X-ENDLIST");
+
+  return lines.join("\n");
 }

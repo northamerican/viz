@@ -1,4 +1,11 @@
-import type { Account, Playlist, Playlists, Queue, QueueWithVideos } from "Viz";
+import type {
+  Account,
+  Playlist,
+  Playlists,
+  PlayoutSummary,
+  Queue,
+  QueueWithVideos,
+} from "Viz";
 import { SourceId } from "./VizSource";
 
 export type ReceiverAspectRatios = number;
@@ -18,6 +25,8 @@ export type VizStoreData = {
   appUrl: string;
   accounts: Account[];
   queues: QueueWithVideos[];
+  /** The published stream timeline (what is actually in /m3u8). */
+  playout: PlayoutSummary | null;
   view: {
     account: Account;
     playlists: Playlists;
@@ -32,6 +41,7 @@ export type VizStoreMethods = {
   updateSettings: () => Promise<void>;
   updateAccounts: () => Promise<void>;
   updateQueues: () => Promise<void>;
+  updatePlayout: () => Promise<void>;
 };
 
 export type VizStore = VizStoreData & VizStoreMethods;

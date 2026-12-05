@@ -52,10 +52,54 @@ declare module "Viz" {
     tracks: Track[];
   };
 
-  export type SegmentInfo = {
-    segmentIndex: number;
+  /**
+   * One run of published segments in the stream. Published segments are
+   * permanent (the HLS playlist is append-only), so entries are only ever
+   * appended or extended, never edited.
+   */
+  export type PlayoutEntry = {
+    type: "video" | "filler";
+    /** Queue item this run belongs to (video only). */
+    queueItemId: string | null;
+    /** Video id (for filler, the filler video). */
     videoId: string;
-    duration: number;
+    /** Segment index of durations[0] within the video (or filler loop). */
+    firstSegment: number;
+    /** Filler only: number of segments in the filler loop. */
+    loopLength?: number;
+    durations: number[];
+    startedAt: number;
+  };
+
+  export type PlayoutSession = {
+    id: string;
+    queueId: string | null;
+    startTime: number;
+    entries: PlayoutEntry[];
+    /** Last queue item that started publishing. */
+    cursorQueueItemId: string | null;
+    lastAppendAt: number;
+    /** Channel position (s): what viewers are watching now. Segments are released up to clock + releaseLookaheadSec. */
+    clock?: number;
+    /** When clock was last advanced (ms). */
+    clockAt?: number;
+    /** Stream ended (#EXT-X-ENDLIST) after a long idle; a new session starts on the next video. */
+    offAir: boolean;
+  };
+
+  export type PlayoutRange = {
+    type: PlayoutEntry["type"];
+    queueItemId: string | null;
+    /** Filler only: the video queue item this filler run follows. */
+    afterQueueItemId: string | null;
+    start: number;
+    end: number;
+  };
+
+  export type PlayoutSummary = {
+    sessionId: string;
+    offAir: boolean;
+    ranges: PlayoutRange[];
   };
 
   export type AlternateVideo = {

@@ -8,6 +8,7 @@ import {
   ffmpegLogLevel,
   ffmpegThreadQueueSize,
   hlsDir,
+  hlsSegmentTime,
   sigtermCode,
 } from "../consts.ts";
 import { SettingsDb } from "../db/SettingsDb.ts";
@@ -86,6 +87,16 @@ export async function analysisProcess({
     analysisProcess.on("close", async (code) => {
       if (code === sigtermCode) {
         return reject(sigtermCode);
+      }
+      // A throw inside this callback escapes the promise and crashes the server,
+      // so fail explicitly when ffmpeg couldn't read the input.
+      if (code !== 0 || !videoInfoOutput) {
+        return reject(
+          new Error(
+            `Analysis failed (ffmpeg ${code}) for ${videoFilePath}` +
+              (videoInfoOutput ? "" : ": no video stream info in output")
+          )
+        );
       }
 
       const isWidescreen = videoInfoOutput.includes("DAR 16:9");
@@ -177,11 +188,14 @@ export async function filterProcess({
   ]
     .filter(Boolean)
     .join(",");
-  const shouldLoudnorm = measured_I;
+  // Silent audio measures as -inf, which makes the second loudnorm pass fail.
+  const shouldLoudnorm = [measured_I, measured_TP, offset].every((value) =>
+    Number.isFinite(Number(value))
+  );
+  // An empty filter ("[0:a][a]") is an invalid graph; anull passes audio through.
   const audioFilters = shouldLoudnorm
     ? `loudnorm=I=-16:TP=-1.5:LRA=11:measured_I=${measured_I}:measured_TP=${measured_TP}:measured_LRA=${measured_LRA}:measured_thresh=${measured_thresh}:offset=${offset}:linear=true`
-    : "";
-  // TODO ^ test that blank audioFilters works
+    : "anull";
   const filterComplex = `[0:v]${videoFilters}[v];[0:a]${audioFilters}[a]`;
 
   const filterProcess = cp.spawn(
@@ -196,8 +210,11 @@ export async function filterProcess({
       // loudnorm outputs 192kHz, which makes the AAC encoder pick 96kHz;
       // Apple requires AAC-LC at 48kHz or below for HLS playback.
       "-c:a", "aac", "-profile:a", "aac_low", "-ar", "48000", "-ac", "2",
+      // A keyframe every hlsSegmentTime seconds gives uniform segments, so the
+      // playlist's TARGETDURATION can stay pinned and every segment is seekable.
+      "-force_key_frames", `expr:gte(t,n_forced*${hlsSegmentTime})`,
       "-start_number", "0",
-      "-hls_time", "10",
+      "-hls_time", String(hlsSegmentTime),
       "-hls_list_size", "0",
       "-f", "hls",
       m3u8FilePath,
@@ -229,6 +246,11 @@ export async function filterProcess({
     });
   });
 
+  let stderrTail = "";
+  filterProcess.stderr.on("data", (data) => {
+    stderrTail = (stderrTail + data.toString()).slice(-500);
+  });
+
   return new Promise<void>((resolve, reject) => {
     filterProcess.on("close", async (code) => {
       if (code === sigtermCode) {
@@ -236,6 +258,12 @@ export async function filterProcess({
       }
 
       const segmentDurations = getSegmentDurations(m3u8FilePath);
+      // Previously a failed encode was still marked downloaded (with 0 segments).
+      if (code !== 0 || !segmentDurations.length) {
+        return reject(
+          new Error(`Encoding failed (ffmpeg ${code}): ${stderrTail}`)
+        );
+      }
       await VideosDb.editVideo(videoId, {
         segmentDurations,
         duration: segmentDurations.reduce(durationTotal, 0),
