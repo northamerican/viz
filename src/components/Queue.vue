@@ -29,7 +29,7 @@ import { trackArtistsJoin } from "../helpers";
 import { usePlayback } from "../composables/usePlayback";
 import { PlayerId } from "../types/VizPlayer";
 
-const { currentQueueItem, currentRange } = usePlayback();
+const { currentQueueItem, currentRange, seekableEnd } = usePlayback();
 const props = defineProps<{ queue: Queue }>();
 const queueItemDialogItem = ref<QueueItem>(null);
 
@@ -46,6 +46,24 @@ const fillerAfter = (queueItemId: string | null): PlayoutRange[] =>
           range.type === "filler" && range.afterQueueItemId === queueItemId
       )
     : [];
+// Where the item starts in the stream, once the server has released it.
+const itemStart = (item: QueueItem): number | undefined =>
+  props.queue.active
+    ? store.playout?.ranges.find(
+        ({ type, queueItemId }) => type === "video" && queueItemId === item.id
+      )?.start
+    : undefined;
+// Released isn't enough: Safari only seeks up to seekableEnd (live hold-back).
+const canGoTo = (item: QueueItem) => {
+  const start = itemStart(item);
+  return start !== undefined && start <= seekableEnd.value;
+};
+const goTo = (item: QueueItem) => {
+  if (!canGoTo(item)) return;
+  // currentTime, not fastSeek: a keyframe snap could land in the previous item.
+  store.videoEl.currentTime = itemStart(item);
+};
+
 const formatDuration = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 const itemTypeIcon = (type: ItemType) => {
@@ -214,8 +232,8 @@ onMounted(() => {
         <span v-if="currentQueueItem === item">▶</span>
         <div class="track-info">
           <strong
-            :class="['track-name', { clickable: item.video?.downloaded }]"
-            @click="item.video?.downloaded ? openQueueItemDialog(item) : null"
+            :class="['track-name', { clickable: canGoTo(item) }]"
+            @click="goTo(item)"
             >{{ item.track.name }}</strong
           >
           <span class="track-state">
