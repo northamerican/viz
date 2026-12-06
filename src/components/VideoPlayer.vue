@@ -61,13 +61,11 @@ const currentTimeDisplay = computed(() =>
         <template v-if="nowPlaying">
           <strong
             class="track-name"
-            :title="nowPlaying.name"
             v-text="nowPlaying.name"
           />
           <span
             v-if="nowPlaying.artists"
             class="track-artists"
-            :title="nowPlaying.artists"
             v-text="nowPlaying.artists"
           />
         </template>
@@ -161,9 +159,14 @@ const currentTimeDisplay = computed(() =>
       width: 100%;
     }
 
+    /* Safari can keep drawing the video's last frame at its old size after
+       the box collapses (seen when AirPlay connects before the first play),
+       until a new frame renders. Transparency hides that layer too, while the
+       element stays rendered (unlike display:none or visibility:hidden). */
     &.casting video {
       height: 0;
       min-height: 0;
+      opacity: 0;
       pointer-events: none;
     }
 
@@ -174,7 +177,7 @@ const currentTimeDisplay = computed(() =>
       width: 100%;
 
       /* As in queue rows: one line each, cut with an ellipsis past the
-         viewport width (full text in the tooltip). */
+         viewport width. */
       .track-name,
       .track-artists {
         white-space: nowrap;
