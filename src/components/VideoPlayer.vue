@@ -16,6 +16,10 @@ const {
   currentRange,
   currentQueueItem,
   playPause,
+  skipBy,
+  nextTrack,
+  nextTrackStart,
+  previousTrack,
 } = usePlayback();
 const { isAirPlaying } = useAirPlayState();
 
@@ -63,7 +67,39 @@ const currentTimeDisplay = computed(() =>
         playsinline
       />
       <div class="controls">
+        <button
+          @click="previousTrack"
+          :disabled="!store.playout"
+          title="Previous track"
+          aria-label="Previous track"
+        >
+          ⏮
+        </button>
+        <button
+          @click="skipBy(-10)"
+          :disabled="currentVideoTime <= 0"
+          title="Back 10 seconds"
+          aria-label="Back 10 seconds"
+        >
+          ⏪
+        </button>
         <button @click="playPause">{{ isPlaying ? "⏸" : "▶" }}</button>
+        <button
+          @click="skipBy(10)"
+          :disabled="currentVideoTime >= seekableEnd"
+          title="Forward 10 seconds"
+          aria-label="Forward 10 seconds"
+        >
+          ⏩
+        </button>
+        <button
+          @click="nextTrack"
+          :disabled="nextTrackStart === undefined"
+          title="Next track"
+          aria-label="Next track"
+        >
+          ⏭
+        </button>
         <small class="time-display time-display--current">{{
           currentTimeDisplay
         }}</small>
@@ -87,8 +123,6 @@ const currentTimeDisplay = computed(() =>
 /* Full width (no shrink-to-fit), so the casting title can use the whole
    viewport and nothing in here sizes itself off the title's length. */
 .player {
-  /* Viewport minus #app padding, capped at the video's usual width. */
-  --player-width: min(calc(100vw - 2rem), calc(max(260px, 40vh) * 16 / 9));
   display: flex;
   justify-content: center;
   text-align: center;
@@ -135,15 +169,23 @@ const currentTimeDisplay = computed(() =>
     }
   }
 
-  /* Fixed to the video's width in both modes, so the seeker doesn't grow
-     and shrink with the title. */
+  /* A fixed width, independent of the viewport, the video and the title, so
+     nothing in the row moves or resizes. Roomy enough for every button plus
+     the fixed-width seeker; narrower windows clip it rather than squeeze. */
   .controls {
     display: flex;
+    flex: none;
     align-items: center;
     justify-content: center;
-    width: var(--player-width);
+    width: 920px;
     height: 24px;
     gap: 10px;
+
+    /* Never shrunk by the buttons around it. */
+    :deep(.seeker) {
+      flex: none;
+      width: 400px;
+    }
 
     .time-display {
       display: block;
