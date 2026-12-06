@@ -23,11 +23,15 @@ const {
 } = usePlayback();
 const { isAirPlaying } = useAirPlayState();
 
-// Shown in place of the video while casting.
+// Shown in place of the video while casting, like a queue row: name over
+// artists, and filler as "Standby" with no artists line.
 const nowPlaying = computed(() => {
   const track = currentQueueItem.value?.track;
-  if (track) return `${track.name} — ${trackArtistsJoin(track.artists)}`;
-  return currentRange.value?.type === "filler" ? "Filler" : "";
+  if (track)
+    return { name: track.name, artists: trackArtistsJoin(track.artists) };
+  if (currentRange.value?.type === "filler")
+    return { name: "Standby", artists: "" };
+  return null;
 });
 // import "../hlsjs.ts";
 
@@ -54,8 +58,19 @@ const currentTimeDisplay = computed(() =>
   <section class="player">
     <div class="video" :class="{ casting: isAirPlaying }">
       <div v-if="isAirPlaying" class="airplay-status">
-        <span>Playing on AirPlay</span>
-        <strong v-if="nowPlaying" :title="nowPlaying">{{ nowPlaying }}</strong>
+        <template v-if="nowPlaying">
+          <strong
+            class="track-name"
+            :title="nowPlaying.name"
+            v-text="nowPlaying.name"
+          />
+          <span
+            v-if="nowPlaying.artists"
+            class="track-artists"
+            :title="nowPlaying.artists"
+            v-text="nowPlaying.artists"
+          />
+        </template>
       </div>
       <!-- Collapsed rather than display:none while casting, so Safari keeps
            treating it as a rendered element. -->
@@ -155,13 +170,13 @@ const currentTimeDisplay = computed(() =>
     .airplay-status {
       display: flex;
       flex-direction: column;
-      gap: 4px;
       padding: 12px 0;
       width: 100%;
 
-      /* One line; past the viewport width it's cut with an ellipsis
-         (full text in the tooltip). */
-      strong {
+      /* As in queue rows: one line each, cut with an ellipsis past the
+         viewport width (full text in the tooltip). */
+      .track-name,
+      .track-artists {
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
