@@ -122,6 +122,24 @@ const clearQueue = async () => {
 const updateQueueFromPlaylist = () =>
   onUpdateQueueFromPlaylists(props.queue.id);
 
+let newTracksTimer: ReturnType<typeof setInterval> | undefined;
+const scheduleNewTracksCheck = () => {
+  clearInterval(newTracksTimer);
+  newTracksTimer = setInterval(updateQueueFromPlaylist, newTracksInterval);
+};
+
+const checkingForNewTracks = ref(false);
+const checkForNewTracks = async () => {
+  checkingForNewTracks.value = true;
+  // Restart the timer so the next automatic check is a full interval away.
+  scheduleNewTracksCheck();
+  try {
+    await updateQueueFromPlaylist();
+  } finally {
+    checkingForNewTracks.value = false;
+  }
+};
+
 const openQueueItemDialog = (queueItem: QueueItem) => {
   queueItemDialogItem.value = queueItem;
 };
@@ -187,15 +205,23 @@ onMounted(() => {
   });
 
   // Update queue items from playlist at regular interval
-  const newTracksTimer = setInterval(updateQueueFromPlaylist, newTracksInterval);
-  // Otherwise every remount (hot reload, switching queues) stacks another
-  // poller that runs until the tab closes, each one spending API quota.
-  onUnmounted(() => clearInterval(newTracksTimer));
+  scheduleNewTracksCheck();
 });
+// Otherwise every remount (hot reload, switching queues) stacks another
+// poller that runs until the tab closes, each one spending API quota.
+onUnmounted(() => clearInterval(newTracksTimer));
 </script>
 
 <template>
   <div class="queue-controls">
+    <button
+      @click="checkForNewTracks"
+      :disabled="checkingForNewTracks"
+      aria-label="Check for new tracks"
+      title="Check for new tracks"
+    >
+      ↻
+    </button>
     <button @click="clearQueue">🚫 Clear</button>
     <button @click="playQueue">▶ Play</button>
   </div>
