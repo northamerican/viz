@@ -5,11 +5,13 @@ import { onBeforeUnmount, onMounted } from "vue";
 import { vizEventListener } from "../vizEventListener";
 import { useMediaSessionMetadata } from "../composables/useMediaSessionMetadata";
 import { useStreamGuards } from "../composables/useStreamGuards";
+import { useSpaceToPlayPause } from "../composables/useSpaceToPlayPause";
 import { store } from "../store";
 import { onEnsureFiller } from "../store.telefunc";
 
 useMediaSessionMetadata();
 useStreamGuards();
+useSpaceToPlayPause();
 
 onMounted(() => {
   store.updateAppUrl();
