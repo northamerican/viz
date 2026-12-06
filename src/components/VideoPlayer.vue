@@ -51,7 +51,7 @@ const currentTimeDisplay = computed(() =>
     <div class="video" :class="{ casting: isAirPlaying }">
       <div v-if="isAirPlaying" class="airplay-status">
         <span>Playing on AirPlay</span>
-        <strong v-if="nowPlaying">{{ nowPlaying }}</strong>
+        <strong v-if="nowPlaying" :title="nowPlaying">{{ nowPlaying }}</strong>
       </div>
       <!-- Collapsed rather than display:none while casting, so Safari keeps
            treating it as a rendered element. -->
@@ -84,15 +84,20 @@ const currentTimeDisplay = computed(() =>
 </template>
 
 <style scoped>
+/* Full width (no shrink-to-fit), so the casting title can use the whole
+   viewport and nothing in here sizes itself off the title's length. */
 .player {
+  /* Viewport minus #app padding, capped at the video's usual width. */
+  --player-width: min(calc(100vw - 2rem), calc(max(260px, 40vh) * 16 / 9));
   display: flex;
   justify-content: center;
   text-align: center;
-  margin: 0 auto;
 
   .video {
     display: flex;
     flex-direction: column;
+    align-items: center;
+    min-width: 0;
 
     video {
       display: flex;
@@ -102,10 +107,9 @@ const currentTimeDisplay = computed(() =>
       aspect-ratio: 16 / 9;
     }
 
-    /* The video normally sets the player's width; keep roughly the same
-       width once it collapses so the seeker doesn't shrink. */
+    /* While casting the video collapses, so the title row spans the player. */
     &.casting {
-      width: min(100%, calc(max(260px, 40vh) * 16 / 9));
+      width: 100%;
     }
 
     &.casting video {
@@ -119,13 +123,25 @@ const currentTimeDisplay = computed(() =>
       flex-direction: column;
       gap: 4px;
       padding: 12px 0;
+      width: 100%;
+
+      /* One line; past the viewport width it's cut with an ellipsis
+         (full text in the tooltip). */
+      strong {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
     }
   }
 
+  /* Fixed to the video's width in both modes, so the seeker doesn't grow
+     and shrink with the title. */
   .controls {
     display: flex;
     align-items: center;
     justify-content: center;
+    width: var(--player-width);
     height: 24px;
     gap: 10px;
 
