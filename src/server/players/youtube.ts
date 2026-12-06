@@ -204,7 +204,8 @@ export default class YouTubePlayer implements VizPlayer {
         account: this.#account,
       };
     } catch (error) {
-      console.error(error);
+      // Not logged here: the full gaxios error is ~100 lines. Callers log it
+      // (telefunc for the UI, getNewTracks for the periodic update).
       return Promise.reject(error);
     }
   }

@@ -48,7 +48,17 @@ async function getNewTracks(
   // Get playlist contents
   const { id, account } = playlistReference;
   const player = new playerApi[<PlayerId>account.player](account.id);
-  const playlist = await player.getPlaylist(id);
+  let playlist;
+  try {
+    playlist = await player.getPlaylist(id);
+  } catch (error) {
+    // One playlist failing (e.g. YouTube quota exhausted) shouldn't stop the
+    // queue's other playlists from updating; it's retried next interval.
+    console.error(
+      `Couldn't check ${account.player} playlist "${playlistReference.name}" for new tracks: ${error instanceof Error ? error.message : error}`
+    );
+    return [];
+  }
 
   if (!playlist) return [];
 

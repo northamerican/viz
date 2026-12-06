@@ -10,7 +10,7 @@ import ListItem from "./ListItem.vue";
 import ActionsMenu from "./ActionsMenu.vue";
 import QueueItemDialog from "./QueueItemDialog.vue";
 import QueueItemRow from "./QueueItemRow.vue";
-import { nextTick, onMounted, ref, watch } from "vue";
+import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   onGetVideo,
   onDownloadVideo,
@@ -187,7 +187,10 @@ onMounted(() => {
   });
 
   // Update queue items from playlist at regular interval
-  setInterval(updateQueueFromPlaylist, newTracksInterval);
+  const newTracksTimer = setInterval(updateQueueFromPlaylist, newTracksInterval);
+  // Otherwise every remount (hot reload, switching queues) stacks another
+  // poller that runs until the tab closes, each one spending API quota.
+  onUnmounted(() => clearInterval(newTracksTimer));
 });
 </script>
 

@@ -15,7 +15,9 @@ export const serverEventNames = [
 
 export const interstitalEveryTracksCount = 2;
 export const dialogAlternateVideoCount = 6;
-export const newTracksInterval = 15000;
+// How often open queues check their playlists for new tracks. Each check of a
+// YouTube playlist costs ~1 quota unit per 50 tracks (+1), out of 10,000/day.
+export const newTracksInterval = 5 * 60 * 1000;
 
 export const maxQualityOptions = [
   { label: "2160p", value: 2160 },
