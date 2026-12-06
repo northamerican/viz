@@ -1,7 +1,7 @@
 import { AccountsDb } from "../db/AccountsDb";
 import { oauthUrl } from "../consts";
 import { VizPlayer } from "../../types/VizPlayer";
-import { Playlist } from "Viz";
+import type { Playlist, Track } from "Viz";
 import players from "../../players";
 import { tokenPath } from "../../consts";
 import { google, type youtube_v3, Auth } from "googleapis";
@@ -142,71 +142,73 @@ export default class YouTubePlayer implements VizPlayer {
     }
   }
 
-  async getPlaylist(playlistId: string): Promise<Playlist> {
-    const maxResults = 50;
-
+  async #authorize() {
     oauth2Client.credentials = {
       refresh_token: this.#account.refreshToken,
       access_token: this.#account.token,
     };
-
     await this.#refreshAndUpdateToken();
+  }
 
-    try {
-      // Get playlist name from playlists.list
-      const { data } = await youtubeApi.playlists.list({
+  /** All the playlist's items, 1 quota unit per 50. */
+  async #fetchTracks(playlistId: string): Promise<Track[]> {
+    const maxResults = 50;
+    const allItems: youtube_v3.Schema$PlaylistItem[] = [];
+    let pageToken: string | undefined;
+
+    do {
+      const { data } = await youtubeApi.playlistItems.list({
+        playlistId,
+        auth: oauth2Client,
+        part: ["snippet"],
+        maxResults,
+        pageToken,
+      });
+      allItems.push(...data.items);
+      pageToken = data.nextPageToken;
+    } while (pageToken);
+
+    return allItems.map((item) => ({
+      id: item.id,
+      player: players.youtube.id,
+      artists: [item.snippet.videoOwnerChannelTitle],
+      name: item.snippet.title,
+      playerUrl: `https://youtu.be/${item.snippet.resourceId.videoId}`,
+      videoId: item.snippet.resourceId.videoId,
+      addedAt: new Date(item.snippet.publishedAt).getTime(),
+    }));
+  }
+
+  // Errors aren't logged in here: the full gaxios error is ~100 lines.
+  // Callers log them (telefunc for the UI, getNewTracks for the poller).
+
+  /**
+   * Just the tracks, skipping the playlists.list call for the name (1 quota
+   * unit). For the periodic new-tracks check, which doesn't need the name.
+   */
+  async getPlaylistTracks(playlistId: string): Promise<Track[]> {
+    await this.#authorize();
+    return this.#fetchTracks(playlistId);
+  }
+
+  async getPlaylist(playlistId: string): Promise<Playlist> {
+    await this.#authorize();
+
+    const [{ data }, tracks] = await Promise.all([
+      youtubeApi.playlists.list({
         auth: oauth2Client,
         id: [playlistId],
         part: ["snippet"],
-      });
-      const playlistName = data.items[0].snippet.title;
-      const allItems: youtube_v3.Schema$PlaylistItem[] = [];
+      }),
+      this.#fetchTracks(playlistId),
+    ]);
 
-      const fetchPlaylistItems = async (params = {}) => {
-        const { data } = await youtubeApi.playlistItems.list({
-          playlistId,
-          auth: oauth2Client,
-          part: ["snippet"],
-          maxResults,
-          ...params,
-        });
-
-        const nextPageToken = data.nextPageToken;
-        allItems.push(...data.items);
-
-        if (nextPageToken) {
-          return await fetchPlaylistItems({
-            pageToken: nextPageToken,
-          });
-        }
-
-        return allItems;
-      };
-
-      const items: youtube_v3.Schema$PlaylistItem[] =
-        await fetchPlaylistItems();
-
-      const allTracks = items.map((item) => ({
-        id: item.id,
-        player: players.youtube.id,
-        artists: [item.snippet.videoOwnerChannelTitle],
-        name: item.snippet.title,
-        playerUrl: `https://youtu.be/${item.snippet.resourceId.videoId}`,
-        videoId: item.snippet.resourceId.videoId,
-        addedAt: new Date(item.snippet.publishedAt).getTime(),
-      }));
-
-      return {
-        id: playlistId,
-        name: playlistName,
-        tracks: allTracks,
-        player: players.youtube.id,
-        account: this.#account,
-      };
-    } catch (error) {
-      // Not logged here: the full gaxios error is ~100 lines. Callers log it
-      // (telefunc for the UI, getNewTracks for the periodic update).
-      return Promise.reject(error);
-    }
+    return {
+      id: playlistId,
+      name: data.items[0].snippet.title,
+      tracks,
+      player: players.youtube.id,
+      account: this.#account,
+    };
   }
 }

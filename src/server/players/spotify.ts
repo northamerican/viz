@@ -210,4 +210,10 @@ export default class SpotifyPlayer implements VizPlayer {
       return Promise.reject(error);
     }
   }
+
+  // Spotify needs the playlist's track total to page through it anyway, and
+  // has no daily quota, so this is just getPlaylist.
+  async getPlaylistTracks(playlistId: string) {
+    return (await this.getPlaylist(playlistId)).tracks;
+  }
 }

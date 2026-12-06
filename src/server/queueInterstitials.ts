@@ -33,7 +33,7 @@ export function serialized<T>(work: () => Promise<T>): Promise<T> {
 /**
  * Playlist tracks added on or after the newest one the queue already has
  * from that playlist, and not in the queue yet. [] if the playlist's account
- * is signed out or the playlist can't be found.
+ * is signed out or the playlist can't be fetched.
  */
 async function getNewTracks(
   queue: Queue,
@@ -48,9 +48,9 @@ async function getNewTracks(
   // Get playlist contents
   const { id, account } = playlistReference;
   const player = new playerApi[<PlayerId>account.player](account.id);
-  let playlist;
+  let tracks: Track[];
   try {
-    playlist = await player.getPlaylist(id);
+    tracks = await player.getPlaylistTracks(id);
   } catch (error) {
     // One playlist failing (e.g. YouTube quota exhausted) shouldn't stop the
     // queue's other playlists from updating; it's retried next interval.
@@ -59,8 +59,6 @@ async function getNewTracks(
     );
     return [];
   }
-
-  if (!playlist) return [];
 
   // Only get tracks that are newly added to the playlist
   const queueItems = queue.items.filter(
@@ -71,7 +69,7 @@ async function getNewTracks(
   );
   // TODO handle generated playlists where all tracks have  addedAt: 0.
   const existingTrackIds = queue.items.map((item) => item.track.id);
-  return playlist.tracks.filter(
+  return tracks.filter(
     (track) =>
       // Track added after the latest added track
       track.addedAt >= latestAddedAt &&

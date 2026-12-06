@@ -1,4 +1,10 @@
-import type { AccountDbItem, ItemType, Playlist, Playlists } from "Viz";
+import type {
+  AccountDbItem,
+  ItemType,
+  Playlist,
+  Playlists,
+  Track,
+} from "Viz";
 import { AxiosInstance } from "axios";
 import { google, Auth } from "googleapis";
 
@@ -12,6 +18,8 @@ export interface VizPlayer {
   ): Promise<{ id: string; displayName: string; profileUrl: string }>;
   login(code: string, refresh?: boolean): Promise<void>;
   getPlaylist(playlistId: string): Promise<Playlist>;
+  /** The playlist's tracks without its details; can cost fewer API calls. */
+  getPlaylistTracks(playlistId: string): Promise<Track[]>;
   getPlaylists(offset?: number): Promise<Playlists>;
 }
 
