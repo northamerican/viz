@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { store } from "../store";
-import { m3u8Path } from "../consts";
+import { aspectRatioWide, m3u8Path } from "../consts";
 import TvState from "./TvState.vue";
 import { usePlayback } from "../composables/usePlayback";
 import AirPlayControl from "./AirPlayControl.vue";
@@ -23,8 +23,8 @@ const {
 } = usePlayback();
 const { isAirPlaying } = useAirPlayState();
 
-// Shown in place of the video while casting, like a queue row: name over
-// artists, and filler as "Standby" with no artists line.
+// Shown beside the video like a queue row: name over artists, and filler as
+// "Standby" with no artists line.
 const nowPlaying = computed(() => {
   const track = currentQueueItem.value?.track;
   if (track)
@@ -49,6 +49,28 @@ const mediaSrc = computed(() => {
 // The bar spans everything queued, but only the released part is seekable.
 const seekTo = (time: number) => store.videoEl.fastSeek(time);
 
+// The preview shows the picture as it lands on the TV. The stream is stretched
+// by receiver/display (see processVideo), so: fit the frame into a box at the
+// receiver's ratio, as the receiver does, then squash that box to the
+// display's ratio, as the display does. Before settings load, no correction.
+const screenHeight = 135;
+const screenHeightPx = `${screenHeight}px`;
+const receiverAspectRatio = computed(
+  () => store.settings.receiverAspectRatio || aspectRatioWide
+);
+const displayAspectRatio = computed(
+  () => store.settings.displayAspectRatio || receiverAspectRatio.value
+);
+const screenWidth = computed(
+  () => `${screenHeight * displayAspectRatio.value}px`
+);
+const receiverWidth = computed(
+  () => `${screenHeight * receiverAspectRatio.value}px`
+);
+const displaySquish = computed(
+  () => displayAspectRatio.value / receiverAspectRatio.value
+);
+
 const currentTimeDisplay = computed(() =>
   formatDuration(currentVideoTime.value)
 );
@@ -56,22 +78,9 @@ const currentTimeDisplay = computed(() =>
 
 <template>
   <section class="player">
-    <div class="video" :class="{ casting: isAirPlaying }">
-      <div v-if="isAirPlaying" class="airplay-status">
-        <template v-if="nowPlaying">
-          <strong
-            class="track-name"
-            v-text="nowPlaying.name"
-          />
-          <span
-            v-if="nowPlaying.artists"
-            class="track-artists"
-            v-text="nowPlaying.artists"
-          />
-        </template>
-      </div>
-      <!-- Collapsed rather than display:none while casting, so Safari keeps
-           treating it as a rendered element. -->
+    <!-- Kept rendered (transparent, not display:none) while casting, so Safari
+         keeps treating the video as a rendered element. -->
+    <div class="screen" :class="{ casting: isAirPlaying }">
       <video
         id="video"
         :ref="(el) => (store.videoEl = el as HTMLMediaElement)"
@@ -79,6 +88,18 @@ const currentTimeDisplay = computed(() =>
         @click="playPause"
         playsinline
       />
+    </div>
+    <div class="deck">
+      <div class="now-playing">
+        <template v-if="nowPlaying">
+          <strong class="track-name" v-text="nowPlaying.name" />
+          <span
+            v-if="nowPlaying.artists"
+            class="track-artists"
+            v-text="nowPlaying.artists"
+          />
+        </template>
+      </div>
       <div class="controls">
         <button
           @click="previousTrack"
@@ -133,68 +154,72 @@ const currentTimeDisplay = computed(() =>
 </template>
 
 <style scoped>
-/* Full width (no shrink-to-fit), so the casting title can use the whole
-   viewport and nothing in here sizes itself off the title's length. */
+/* The preview screen at the top left, title and controls beside it. */
 .player {
   display: flex;
-  justify-content: center;
-  text-align: center;
+  align-items: flex-start;
+  gap: 1rem;
 
-  .video {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    min-width: 0;
+  /* A fixed size at the display's ratio, whatever the stream or window. */
+  .screen {
+    flex: none;
+    width: v-bind(screenWidth);
+    height: v-bind(screenHeightPx);
+    overflow: hidden;
+    background: #000;
 
+    /* The receiver's output (frame letterboxed into its ratio), squashed
+       horizontally to the display's ratio. */
     video {
-      display: flex;
-      width: auto;
-      max-height: 40vh;
-      min-height: 260px;
-      aspect-ratio: 16 / 9;
+      display: block;
+      width: v-bind(receiverWidth);
+      height: 100%;
+      object-fit: contain;
+      transform: scaleX(v-bind(displaySquish));
+      transform-origin: left top;
     }
 
-    /* While casting the video collapses, so the title row spans the player. */
-    &.casting {
-      width: 100%;
-    }
-
-    /* Safari can keep drawing the video's last frame at its old size after
-       the box collapses (seen when AirPlay connects before the first play),
-       until a new frame renders. Transparency hides that layer too, while the
-       element stays rendered (unlike display:none or visibility:hidden). */
+    /* Safari can keep drawing the video's last frame after AirPlay connects
+       (seen before the first play), until a new frame renders. Transparency
+       hides that layer, while the element stays rendered (unlike
+       display:none or visibility:hidden). */
     &.casting video {
-      height: 0;
-      min-height: 0;
       opacity: 0;
       pointer-events: none;
     }
+  }
 
-    .airplay-status {
-      display: flex;
-      flex-direction: column;
-      padding: 12px 0;
-      width: 100%;
+  /* Takes the rest of the row, so a long title is cut with an ellipsis
+     instead of widening it. */
+  .deck {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
 
-      /* As in queue rows: one line each, cut with an ellipsis past the
-         viewport width. */
-      .track-name,
-      .track-artists {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
+  .now-playing {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 0;
+
+    /* As in queue rows: one line each, cut with an ellipsis. */
+    .track-name,
+    .track-artists {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
   }
 
-  /* A fixed width, independent of the viewport, the video and the title, so
+  /* A fixed width, independent of the window, the video and the title, so
      nothing in the row moves or resizes. Roomy enough for every button plus
      the fixed-width seeker; narrower windows clip it rather than squeeze. */
   .controls {
     display: flex;
     flex: none;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     width: 920px;
     height: 24px;
     gap: 10px;
