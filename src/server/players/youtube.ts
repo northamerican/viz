@@ -1,7 +1,7 @@
 import { AccountsDb } from "../db/AccountsDb";
 import { oauthUrl } from "../consts";
 import { VizPlayer } from "../../types/VizPlayer";
-import type { Playlist, Track } from "Viz";
+import type { Playlist, PlaylistSummaries, PlaylistSummary, Track } from "Viz";
 import players from "../../players";
 import { tokenPath } from "../../consts";
 import { google, type youtube_v3, Auth } from "googleapis";
@@ -189,6 +189,29 @@ export default class YouTubePlayer implements VizPlayer {
   async getPlaylistTracks(playlistId: string): Promise<Track[]> {
     await this.#authorize();
     return this.#fetchTracks(playlistId);
+  }
+
+  /** One call (1 quota unit) for up to 50 ids. */
+  async getPlaylistSummaries(ids: string[]): Promise<PlaylistSummaries> {
+    await this.#authorize();
+
+    const { data } = await youtubeApi.playlists.list({
+      auth: oauth2Client,
+      id: ids,
+      part: ["snippet", "contentDetails"],
+      maxResults: 50,
+    });
+
+    const items: PlaylistSummary[] = (data.items ?? []).map((item) => ({
+      id: item.id,
+      name: item.snippet.title,
+      total: item.contentDetails?.itemCount ?? null,
+    }));
+    // The call succeeded, so ids it left out are deleted or inaccessible.
+    const found = new Set(items.map(({ id }) => id));
+    const missingIds = ids.filter((id) => !found.has(id));
+
+    return { items, missingIds };
   }
 
   async getPlaylist(playlistId: string): Promise<Playlist> {

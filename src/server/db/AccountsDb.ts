@@ -32,10 +32,42 @@ export const AccountsDb = {
 
   async add(accountId: string, props: AccountDbItem) {
     await accountsDb.update((data) => {
-      data[accountId] = props;
+      // add() runs on every login and token refresh with a full record built
+      // from a possibly stale copy; the stored pins always win.
+      data[accountId] = {
+        ...props,
+        pinnedPlaylistIds: data[accountId]?.pinnedPlaylistIds ?? [],
+      };
     });
 
     return this.accounts[accountId];
+  },
+
+  pinnedPlaylistIds(accountId: string): string[] {
+    return this.account(accountId)?.pinnedPlaylistIds ?? [];
+  },
+
+  async pinPlaylist(accountId: string, playlistId: string) {
+    await accountsDb.update((data) => {
+      const account = data[accountId];
+      if (!account) return;
+      const ids = account.pinnedPlaylistIds ?? [];
+      if (!ids.includes(playlistId)) {
+        account.pinnedPlaylistIds = [...ids, playlistId];
+      }
+    });
+    return this.pinnedPlaylistIds(accountId);
+  },
+
+  async unpinPlaylists(accountId: string, playlistIds: string[]) {
+    await accountsDb.update((data) => {
+      const account = data[accountId];
+      if (!account) return;
+      account.pinnedPlaylistIds = (account.pinnedPlaylistIds ?? []).filter(
+        (id) => !playlistIds.includes(id)
+      );
+    });
+    return this.pinnedPlaylistIds(accountId);
   },
 
   async logout(accountId: string) {

@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import ListItem from "./ListItem.vue";
+import ActionsMenu from "./ActionsMenu.vue";
 import { computed, watch } from "vue";
-import { onLoadPlaylists, onLoadPlaylist } from "./Playlists.telefunc";
+import {
+  onLoadPlaylists,
+  onLoadPlaylist,
+  onPinPlaylist,
+  onUnpinPlaylist,
+} from "./Playlists.telefunc";
 import { store } from "../store";
 import type { Account } from "Viz";
 
@@ -30,7 +36,29 @@ const deselectPlaylists = () => {
   store.view.playlists = null;
 };
 
-const playlists = computed(() => store.view.playlists);
+const togglePin = async (playlistId: string, pinned: boolean) => {
+  const { pinnedIds } = pinned
+    ? await onUnpinPlaylist(props.account.id, playlistId)
+    : await onPinPlaylist(props.account.id, playlistId);
+  if (store.view.playlists) store.view.playlists.pinnedIds = pinnedIds;
+};
+
+/** Pinned first (in pin order), then the rest in the service's order. */
+const playlists = computed(() => {
+  const view = store.view.playlists;
+  if (!view) return null;
+
+  const pinnedIds = view.pinnedIds ?? [];
+  const byId = new Map(view.items.map((item) => [item.id, item]));
+  const pinned = pinnedIds
+    .filter((id) => byId.has(id))
+    .map((id) => ({ ...byId.get(id), pinned: true }));
+  const rest = view.items
+    .filter(({ id }) => !pinnedIds.includes(id))
+    .map((item) => ({ ...item, pinned: false }));
+
+  return { items: [...pinned, ...rest] };
+});
 
 watch(
   () => store.view.account,
@@ -52,11 +80,19 @@ watch(
     </header>
     <div v-for="playlist in playlists.items" :key="playlist.id">
       <ListItem>
-        <strong class="name" @click="getPlaylist(playlist.id)">{{
-          playlist.name
-        }}</strong>
+        <strong class="name" @click="getPlaylist(playlist.id)"
+          ><span v-if="playlist.pinned" title="Pinned">📌 </span
+          >{{ playlist.name }}</strong
+        >
         <div class="actions">
-          <!-- <ActionsMenu></ActionsMenu> -->
+          <ActionsMenu
+            :options="[
+              {
+                label: playlist.pinned ? 'Unpin' : 'Pin to top',
+                action: () => togglePin(playlist.id, playlist.pinned),
+              },
+            ]"
+          />
         </div>
       </ListItem>
     </div>

@@ -3,6 +3,7 @@ import type {
   ItemType,
   Playlist,
   Playlists,
+  PlaylistSummaries,
   Track,
 } from "Viz";
 import { AxiosInstance } from "axios";
@@ -21,6 +22,8 @@ export interface VizPlayer {
   /** The playlist's tracks without its details; can cost fewer API calls. */
   getPlaylistTracks(playlistId: string): Promise<Track[]>;
   getPlaylists(offset?: number): Promise<Playlists>;
+  /** Summaries of specific playlists by id (for pins outside the first page). */
+  getPlaylistSummaries(ids: string[]): Promise<PlaylistSummaries>;
 }
 
 export interface VizPlayerConstructable {

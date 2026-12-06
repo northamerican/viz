@@ -17,6 +17,8 @@ declare module "Viz" {
   export type AccountDbItem = AccountBase & {
     token: string;
     refreshToken?: string;
+    /** Pinned playlist ids, in pin order (oldest first). */
+    pinnedPlaylistIds?: string[];
   };
 
   export type ItemType = "track" | "interstitial" | "videoContent";
@@ -33,6 +35,14 @@ declare module "Viz" {
 
   export type Playlists = {
     items: PlaylistSummary[];
+    /** Pinned playlist ids, in pin order. Their summaries are in items. */
+    pinnedIds?: string[];
+  };
+
+  export type PlaylistSummaries = {
+    items: PlaylistSummary[];
+    /** Ids the service definitively reported as not found. */
+    missingIds: string[];
   };
 
   export type PlaylistSummary = {

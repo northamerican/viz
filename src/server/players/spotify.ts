@@ -1,4 +1,5 @@
-import axios from "axios";
+import axios, { isAxiosError } from "axios";
+import type { PlaylistSummary } from "Viz";
 import querystring from "node:querystring";
 import { AccountsDb } from "../db/AccountsDb";
 import { oauthUrl } from "../consts";
@@ -149,6 +150,38 @@ export default class SpotifyPlayer implements VizPlayer {
       console.error(error);
       return Promise.reject(error);
     }
+  }
+
+  // No batch endpoint for playlists, so one call per id.
+  async getPlaylistSummaries(ids: string[]) {
+    const results = await Promise.allSettled(
+      ids.map((id) =>
+        this.#axios.get<SpotifyApi.PlaylistObjectFull>(
+          `https://api.spotify.com/v1/playlists/${id}`,
+          { params: { fields: "id,name,tracks.total" } }
+        )
+      )
+    );
+
+    const items: PlaylistSummary[] = [];
+    const missingIds: string[] = [];
+
+    results.forEach((result, i) => {
+      if (result.status === "fulfilled") {
+        const { id, name, tracks } = result.value.data;
+        items.push({ id, name, total: tracks.total });
+      } else if (
+        isAxiosError(result.reason) &&
+        result.reason.response?.status === 404
+      ) {
+        missingIds.push(ids[i]);
+      } else {
+        // Transient (network, 429, 5xx): keep the pin, skip it this time.
+        console.error(`Pinned playlist ${ids[i]} lookup failed`, result.reason);
+      }
+    });
+
+    return { items, missingIds };
   }
 
   async getPlaylist(playlistId: string) {
