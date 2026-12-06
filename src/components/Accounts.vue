@@ -2,12 +2,15 @@
 import Account from "./Account.vue";
 import LogInButton from "./LogInButton.vue";
 import ListItem from "./ListItem.vue";
+import Settings from "./Settings.vue";
 import players from "../players";
-import { onMounted } from "vue";
+import { onMounted, ref } from "vue";
 import { store } from "../store";
 import { onReadToken } from "./Accounts.telefunc";
 import { tokenPath } from "../consts.ts";
 import type { PlayerId } from "../types/VizPlayer";
+
+const settingsOpen = ref(false);
 
 onMounted(async () => {
   store.updateAccounts();
@@ -45,5 +48,9 @@ onMounted(async () => {
         <LogInButton :player="player" />
       </div>
     </div>
+    <div>
+      <button @click="settingsOpen = true">⚙ Settings</button>
+    </div>
+    <Settings v-if="settingsOpen" :on-close="() => (settingsOpen = false)" />
   </div>
 </template>
