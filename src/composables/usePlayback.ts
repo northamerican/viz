@@ -116,6 +116,70 @@ export function usePlayback() {
     return activeQueue.value.items.find(({ id }) => id === queueItemId);
   });
 
+  /**
+   * Where each track starts in the stream, in airing order. An item can air
+   * as several video ranges (filler interleaved while it encodes); its first
+   * range is where the track starts.
+   */
+  const trackStarts = computed(() => {
+    const starts: number[] = [];
+    const seen = new Set<string>();
+    for (const { type, queueItemId, start } of store.playout?.ranges ?? []) {
+      if (type !== "video" || !queueItemId || seen.has(queueItemId)) continue;
+      seen.add(queueItemId);
+      starts.push(start);
+    }
+    return starts;
+  });
+
+  /** Seek within what the player can reach (Safari holds back the live edge). */
+  const seekStream = (time: number) => {
+    const el = store.videoEl;
+    if (!el) return;
+    const start = el.seekable.length ? el.seekable.start(0) : 0;
+    // currentTime, not fastSeek: a keyframe snap could land short of a track
+    // start (in the previous item) or undo a short skip.
+    el.currentTime = Math.max(start, Math.min(time, seekableEnd.value));
+  };
+
+  const skipBy = (seconds: number) =>
+    seekStream(currentVideoTime.value + seconds);
+
+  // Small margin so a seek that lands exactly on a start counts as "there".
+  const startEpsilon = 0.25;
+
+  /** Start of the next track, if it's already seekable. */
+  const nextTrackStart = computed(() => {
+    const start = trackStarts.value.find(
+      (start) => start > currentVideoTime.value + startEpsilon
+    );
+    return start !== undefined && start <= seekableEnd.value
+      ? start
+      : undefined;
+  });
+
+  const nextTrack = () => {
+    if (nextTrackStart.value !== undefined) seekStream(nextTrackStart.value);
+  };
+
+  /** Past this far into a track, "previous" restarts it instead. */
+  const restartThreshold = 3;
+
+  // Like a music player: restart the current track, or go to the previous
+  // one when already near its start. From filler, the track before it counts
+  // as current.
+  const previousTrack = () => {
+    const starts = trackStarts.value;
+    const time = currentVideoTime.value;
+    const currentIndex = starts.findLastIndex(
+      (start) => start <= time + startEpsilon
+    );
+    if (currentIndex === -1) return seekStream(0);
+    const restart = time - starts[currentIndex] > restartThreshold;
+    const target = restart ? currentIndex : Math.max(currentIndex - 1, 0);
+    seekStream(starts[target]);
+  };
+
   watch(
     () => store.videoEl,
     (newVideoEl, oldVideoEl) => {
@@ -139,5 +203,9 @@ export function usePlayback() {
     currentRange,
     currentQueueItem,
     playPause,
+    skipBy,
+    nextTrack,
+    nextTrackStart,
+    previousTrack,
   };
 }
