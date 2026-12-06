@@ -14,10 +14,10 @@ const serverEventMap: ServerEventMap = {
   "playout:write": "updatePlayout",
 };
 
-const eventSource = new EventSource(eventsPath);
-
-// Listen for server events, call store method
+// Listen for server events, call store method. A new connection per call:
+// the caller closes it on unmount, and a closed EventSource can't reopen.
 export function vizEventListener() {
+  const eventSource = new EventSource(eventsPath);
   Object.entries(serverEventMap).map(([eventName, storeMethod]) => {
     eventSource.addEventListener(eventName, () => store[storeMethod]());
   });

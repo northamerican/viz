@@ -64,13 +64,20 @@ app.get(eventsPath, async (req, res) => {
     Connection: "keep-alive",
   });
 
-  serverEventNames.forEach((eventName) => {
-    vizEventEmitter.on(eventName, () => {
-      res.write(`event: ${eventName}\ndata:\n\n`);
-    });
+  const listeners = serverEventNames.map((eventName) => {
+    const listener = () => res.write(`event: ${eventName}\ndata:\n\n`);
+    vizEventEmitter.on(eventName, listener);
+    return [eventName, listener] as const;
   });
 
-  req.on("close", () => res.end());
+  // The emitter is global: without this, every page load and reconnect
+  // leaves listeners behind that write to a closed response forever.
+  req.on("close", () => {
+    listeners.forEach(([eventName, listener]) =>
+      vizEventEmitter.off(eventName, listener)
+    );
+    res.end();
+  });
 });
 
 if (process.env.NODE_ENV === "production") {

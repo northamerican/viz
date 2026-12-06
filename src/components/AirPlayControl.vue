@@ -1,26 +1,34 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import { store } from "../store";
 
-const airPlayButton = ref<HTMLButtonElement>(null);
+const availabilityEvent = "webkitplaybacktargetavailabilitychanged";
+// @ts-expect-error WebKit vendor specific
+const canAirPlay = !!window.WebKitPlaybackTargetAvailabilityEvent;
 
-onMounted(async () => {
+const available = ref(false);
+const onAvailabilityChanged = (event: Event) => {
   // @ts-expect-error WebKit vendor specific
-  if (window.WebKitPlaybackTargetAvailabilityEvent) {
-    store.videoEl.addEventListener(
-      "webkitplaybacktargetavailabilitychanged",
-      (event) =>
-        // @ts-expect-error WebKit vendor specific
-        (airPlayButton.value.hidden = event.availability === "not-available")
-    );
-    airPlayButton.value.addEventListener("click", () =>
-      // @ts-expect-error WebKit vendor specific
-      store.videoEl.webkitShowPlaybackTargetPicker()
-    );
-  }
+  available.value = event.availability !== "not-available";
+};
+
+const showPicker = () =>
+  // @ts-expect-error WebKit vendor specific
+  store.videoEl.webkitShowPlaybackTargetPicker();
+
+// The listener goes on the shared video element, which outlives this
+// component; remove it from the same element it was added to.
+let videoEl: HTMLMediaElement | null = null;
+onMounted(() => {
+  if (!canAirPlay) return;
+  videoEl = store.videoEl;
+  videoEl?.addEventListener(availabilityEvent, onAvailabilityChanged);
+});
+onUnmounted(() => {
+  videoEl?.removeEventListener(availabilityEvent, onAvailabilityChanged);
 });
 </script>
 
 <template>
-  <button ref="airPlayButton" hidden>AirPlay</button>
+  <button :hidden="!available" @click="showPicker">AirPlay</button>
 </template>

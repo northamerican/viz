@@ -1,4 +1,4 @@
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, onScopeDispose } from "vue";
 import { store } from "../store";
 
 const timeEvents = ["loadeddata", "timeupdate", "durationchange", "progress"];
@@ -34,28 +34,26 @@ export function usePlayback() {
     }
   };
 
-  const setupListeners = () => {
-    if (!store.videoEl) return;
-
-    store.videoEl.addEventListener("pause", handlePause);
-    store.videoEl.addEventListener("play", handlePlay);
+  // Take the element rather than reading store.videoEl: when it changes, the
+  // store already holds the new one, and the old one still needs cleaning up.
+  const setupListeners = (el: HTMLMediaElement) => {
+    el.addEventListener("pause", handlePause);
+    el.addEventListener("play", handlePlay);
 
     timeEvents.forEach((eventType) => {
-      store.videoEl.addEventListener(eventType, handleTimeUpdate);
+      el.addEventListener(eventType, handleTimeUpdate);
     });
     // Components mounted mid-playback (or while paused) start in sync.
-    isPlaying.value = !store.videoEl.paused;
+    isPlaying.value = !el.paused;
     handleTimeUpdate();
   };
 
-  const cleanupListeners = () => {
-    if (!store.videoEl) return;
-
-    store.videoEl.removeEventListener("pause", handlePause);
-    store.videoEl.removeEventListener("play", handlePlay);
+  const cleanupListeners = (el: HTMLMediaElement) => {
+    el.removeEventListener("pause", handlePause);
+    el.removeEventListener("play", handlePlay);
 
     timeEvents.forEach((eventType) => {
-      store.videoEl.removeEventListener(eventType, handleTimeUpdate);
+      el.removeEventListener(eventType, handleTimeUpdate);
     });
   };
 
@@ -121,11 +119,16 @@ export function usePlayback() {
   watch(
     () => store.videoEl,
     (newVideoEl, oldVideoEl) => {
-      if (oldVideoEl) cleanupListeners();
-      if (newVideoEl) setupListeners();
+      if (oldVideoEl) cleanupListeners(oldVideoEl);
+      if (newVideoEl) setupListeners(newVideoEl);
     },
     { immediate: true }
   );
+  // The video element outlives the components using this; stop updating
+  // their state once they unmount.
+  onScopeDispose(() => {
+    if (store.videoEl) cleanupListeners(store.videoEl);
+  });
 
   return {
     currentVideoTime,
