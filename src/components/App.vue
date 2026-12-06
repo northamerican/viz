@@ -33,3 +33,21 @@ onMounted(() => {
     <Settings />
   </main>
 </template>
+
+<style scoped>
+/* Player and settings take their natural height; the library gets the rest. */
+main {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  > * {
+    flex: none;
+  }
+
+  > .library {
+    flex: 1;
+    min-height: 0;
+  }
+}
+</style>

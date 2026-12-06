@@ -40,8 +40,11 @@ const libraryView = computed(
   flex-direction: row;
   gap: 10px;
 
+  /* Each column is stretched to the library's height and scrolls on its own. */
   > * {
     flex: 0 50%;
+    min-height: 0;
+    overflow-y: auto;
   }
 }
 </style>

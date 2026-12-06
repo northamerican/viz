@@ -31,11 +31,15 @@ body {
 body {
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
+/* The app fills the viewport exactly; the library columns scroll inside it. */
 #app {
   width: 100vw;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   padding: 1rem;
 }
 
