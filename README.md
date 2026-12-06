@@ -4,11 +4,11 @@
 Live music video streams for spotify and youtube playlists.
 
 ## Build
-- Run `yarn`
+- Run `npm install`
 - The `postinstall` step downloads the `yt-dlp` binary into `node_modules/youtube-dl-exec/bin` and applies the patches in `patches/`
 
 ## Usage
-- Run `yarn server`
+- Run `npm run server`
 - Open `http://127.0.0.1:1989` in Safari on the machine running the server (required for sign-in, see Config)
 - Stream via AirPlay using Safari. Stream URLs use the machine's LAN address
   (printed at startup), because AirPlay receivers fetch the stream themselves.
@@ -44,24 +44,24 @@ Video downloads shell out to [yt-dlp](https://github.com/yt-dlp/yt-dlp) via
 
 - Verified working in November 2026 with `yt-dlp 2026.11.23` on Node 26.
 - YouTube changes frequently, so keep `yt-dlp` current:
-  `yarn add youtube-dl-exec@latest` (or re-run
+  `npm install youtube-dl-exec@latest` (or re-run
   `node node_modules/youtube-dl-exec/scripts/postinstall.js`) to fetch the newest binary.
   Run `./node_modules/youtube-dl-exec/bin/yt-dlp --version` to check it.
 - On macOS, reading Safari's cookies requires Full Disk Access. Grant it to the terminal
-  (or editor) that runs `yarn server`, otherwise yt-dlp fails with
+  (or editor) that runs `npm run server`, otherwise yt-dlp fails with
   `Operation not permitted: .../Cookies.binarycookies`.
 
 ## Troubleshooting
 - AirPlay shows a blank screen with a time bar that never advances (while the same stream
   plays in Safari) — Apple TV only accepts HLS with AAC audio at 48 kHz or lower, and it
   requires the `#EXTINF` comma that Safari tolerates.
-- If it still spins, the receiver can't reach the stream. Run `yarn server --requests` and
+- If it still spins, the receiver can't reach the stream. Run `npm run server -- --requests` and
   watch for `/m3u8` requests from the Apple TV's IP; media URLs use the LAN address even when
   the page is open at `127.0.0.1`, since AirPlay receivers fetch the stream themselves.
 - `.../youtube-dl-exec/bin/yt-dlp: No such file or directory` — the binary wasn't
-  downloaded. Run `yarn install` (or the postinstall command above).
+  downloaded. Run `npm install` (or the postinstall command above).
 - `TypeError: Cannot read properties of undefined (reading 'prototype')` in
-  `buffer-equal-constant-time` — Node 26 removed `SlowBuffer`. `yarn install` applies
+  `buffer-equal-constant-time` — Node 26 removed `SlowBuffer`. `npm install` applies
   `patches/buffer-equal-constant-time+1.0.1.patch` through `patch-package` to fix it.
 
 ## Tech stack

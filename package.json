@@ -5,12 +5,12 @@
   "license": "compluter school of gabagool",
   "type": "module",
   "scripts": {
-    "server": "yarn tsx --env-file .env ./src/server/server.ts",
-    "server-inspect": "yarn tsx --inspect-brk --env-file .env ./src/server/server.ts",
+    "server": "tsx --env-file .env ./src/server/server.ts",
+    "server-inspect": "tsx --inspect-brk --env-file .env ./src/server/server.ts",
     "build": "vue-tsc && vite build",
     "preview": "vite preview",
     "lint": "eslint src --ext .ts,.vue --fix src",
-    "postinstall": "patch-package --use-yarn && node node_modules/youtube-dl-exec/scripts/postinstall.js"
+    "postinstall": "patch-package && node node_modules/youtube-dl-exec/scripts/postinstall.js"
   },
   "dependencies": {
     "@distube/ytdl-core": "^5.2.1",
@@ -51,5 +51,10 @@
     "vue-eslint-parser": "^10.4.2",
     "vue-tsc": "^3.3.14"
   },
-  "packageManager": "yarn@1.22.19+sha1.4ba7fc5c6e704fce2066ecbfb0b0d8976fe62447"
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "ffmpeg-static@5.3.0": true,
+    "fsevents": false,
+    "youtube-dl-exec": true
+  }
 }

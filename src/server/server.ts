@@ -19,7 +19,7 @@ VideosDb.clearDownloading();
 
 app.use(express.text());
 
-// `yarn server --requests` traces which host fetches the stream (e.g. an AirPlay receiver).
+// `npm run server -- --requests` traces which host fetches the stream (e.g. an AirPlay receiver).
 if (process.argv.includes("--requests")) {
   app.use((req, _res, next) => {
     if (req.path === m3u8Path || req.path.startsWith(hlsPath)) {
