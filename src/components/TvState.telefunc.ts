@@ -1,14 +1,15 @@
-import { execSync } from "child_process";
+import { exec } from "child_process";
+import { promisify } from "util";
+
+const execAsync = promisify(exec);
 
 type TvState = "Yes" | "No";
 
-export async function onGetTvState() {
-  // TODO handle offline (Error: Read/Write operation failed.)
-  const tvStateBuffer = execSync(
-    'shortcuts run "Get Viz monitors state" | tee'
-  );
+const runShortcut = async (name: string) =>
+  (await execAsync(`shortcuts run "${name}" < /dev/null | tee`)).stdout;
 
-  const tvState = tvStateBuffer.toString() as TvState;
+export async function onGetTvState() {
+  const tvState = (await runShortcut("Get Viz monitors state")) as TvState;
 
   if (tvState === "No") {
     return false;
@@ -21,11 +22,7 @@ export async function onGetTvState() {
 export async function onToggleTv() {
   const tvState = await onGetTvState();
 
-  if (!tvState) {
-    execSync('shortcuts run "Viz monitors on"');
-  } else {
-    execSync('shortcuts run "Viz monitors off"');
-  }
+  await runShortcut(tvState ? "Viz monitors off" : "Viz monitors on");
 
   return await onGetTvState();
 }
