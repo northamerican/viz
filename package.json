@@ -10,7 +10,8 @@
     "build": "vue-tsc && vite build",
     "preview": "vite preview",
     "lint": "eslint src --ext .ts,.vue --fix src",
-    "postinstall": "patch-package && node node_modules/youtube-dl-exec/scripts/postinstall.js"
+    "postinstall": "patch-package && node node_modules/youtube-dl-exec/scripts/postinstall.js",
+    "test": "tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
     "@distube/ytdl-core": "^5.2.1",
