@@ -112,6 +112,11 @@ declare module "Viz" {
     ranges: PlayoutRange[];
   };
 
+  export type PlayoutWithClock = PlayoutSummary & {
+    /** The channel clock (stream time, s), ageMs measured on the server. */
+    clock: { sessionId: string; time: number; ageMs: number } | null;
+  };
+
   export type AlternateVideo = {
     name: string;
     author: string;
