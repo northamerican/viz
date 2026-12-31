@@ -14,7 +14,8 @@ export const oauthUrl = `http://127.0.0.1:${port}/`;
 
 // Dirs
 export const projectRoot = new URL(import.meta.url + "/../../..").pathname;
-export const hlsDir = `${projectRoot}public/hls/`;
+// Outside public/ so production builds don't copy the videos (served at /hls).
+export const hlsDir = `${projectRoot}media/hls/`;
 export const hlsSegmentPath = (
   videoId: string,
   segmentIndex: number | string

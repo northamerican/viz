@@ -16,7 +16,10 @@ Live music video streams for spotify and youtube playlists.
   and use the signed-in accounts. Avoid running it on untrusted networks.
 
 ## Production
-- See https://github.com/northamerican/viz/issues/46
+- Run `npm run prod`: builds the pages, then starts the server serving them
+  (faster page loads, especially for guests on phones). Same URLs and logs as
+  `npm run server`, but code changes need another `npm run prod`.
+- Downloaded videos live in `media/hls/`.
 
 ## Demo
 - In active development. Coming soon 8)

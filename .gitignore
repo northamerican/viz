@@ -21,7 +21,7 @@ dist-ssr
 *.sln
 *.sw?
 
-public/hls/*
+media/
 .env
 src/server/db/data/*.json
 .github/copilot-instructions.md

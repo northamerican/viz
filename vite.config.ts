@@ -6,6 +6,8 @@ import ui from "@nuxt/ui/vite";
 export default defineConfig({
   // Two pages: the host app and the guest page (served to other devices).
   build: {
+    // Where the server serves built pages from (NODE_ENV=production).
+    outDir: "dist/client",
     rollupOptions: {
       input: { main: "index.html", guest: "guest.html" },
     },
