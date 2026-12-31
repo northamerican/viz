@@ -36,7 +36,7 @@ export function useReportPlayhead() {
         el?.addEventListener(type, onEvent);
       });
     },
-    { immediate: true },
+    { immediate: true }
   );
   const interval = setInterval(onEvent, reportIntervalMs);
   window.addEventListener("pagehide", onPageHide);
@@ -45,7 +45,7 @@ export function useReportPlayhead() {
     clearInterval(interval);
     window.removeEventListener("pagehide", onPageHide);
     reportEvents.forEach((type) =>
-      store.videoEl?.removeEventListener(type, onEvent),
+      store.videoEl?.removeEventListener(type, onEvent)
     );
   });
 }

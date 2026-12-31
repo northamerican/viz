@@ -24,7 +24,7 @@ export function parseMediaLink(text: string): MediaLink | null {
   let url: URL;
   try {
     url = new URL(
-      /^https?:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`,
+      /^https?:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`
     );
   } catch {
     return null;

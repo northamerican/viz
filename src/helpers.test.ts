@@ -15,7 +15,7 @@ test("a track shows its artists", () => {
     {
       name: "Chudi",
       artists: "A, B",
-    },
+    }
   );
 });
 

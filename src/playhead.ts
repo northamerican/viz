@@ -29,7 +29,7 @@ export const hostReportMaxAgeMs = 300000;
 
 const elapsedMs = (
   { ageMs, receivedAt }: { ageMs: number; receivedAt: number },
-  now: number,
+  now: number
 ) => ageMs + (now - receivedAt);
 
 /**
@@ -40,7 +40,7 @@ export function resolveStreamTime(
   sessionId: string | null,
   host: ReceivedPlayhead | null,
   clock: ReceivedClock | null,
-  now: number,
+  now: number
 ): number | null {
   if (!sessionId) return null;
 
@@ -78,7 +78,7 @@ export function isPlayheadReport(r: unknown): r is PlayheadReport {
  */
 export function acceptsReport(
   current: ServedPlayhead | null,
-  incoming: PlayheadReport,
+  incoming: PlayheadReport
 ) {
   if (!current || current.tabId === incoming.tabId) return true;
   const currentPlaying =
@@ -92,7 +92,7 @@ export function playheadReportFrom(
   el: { currentTime: number; paused: boolean; readyState: number },
   sessionId: string | undefined,
   tabId: string,
-  gone: boolean,
+  gone: boolean
 ): PlayheadReport | null {
   if (!sessionId || el.readyState === 0) return null;
   return { tabId, sessionId, time: el.currentTime, paused: el.paused, gone };

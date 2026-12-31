@@ -61,10 +61,10 @@ test("rejects links that aren't a single video or track", () => {
 test("canonical urls", () => {
   assert.equal(
     mediaLinkUrl({ player: "youtube", id: V }),
-    `https://www.youtube.com/watch?v=${V}`,
+    `https://www.youtube.com/watch?v=${V}`
   );
   assert.equal(
     mediaLinkUrl({ player: "spotify", id: T }),
-    `https://open.spotify.com/track/${T}`,
+    `https://open.spotify.com/track/${T}`
   );
 });

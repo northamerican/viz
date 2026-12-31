@@ -32,8 +32,8 @@ if (process.argv.includes("--requests")) {
     if (req.path === m3u8Path || req.path.startsWith(hlsPath)) {
       console.log(
         `[request] ${req.ip} ${req.method} ${req.originalUrl} "${req.get(
-          "user-agent",
-        )}"`,
+          "user-agent"
+        )}"`
       );
     }
     next();
@@ -91,7 +91,7 @@ app.get(eventsPath, async (req, res) => {
   // leaves listeners behind that write to a closed response forever.
   req.on("close", () => {
     listeners.forEach(([eventName, listener]) =>
-      vizEventEmitter.off(eventName, listener),
+      vizEventEmitter.off(eventName, listener)
     );
     res.end();
   });
@@ -110,5 +110,5 @@ if (process.env.NODE_ENV === "production") {
 }
 
 app.listen(port, listenHost, () =>
-  console.log(`viz: open ${oauthUrl} · stream/AirPlay at ${appUrl}`),
+  console.log(`viz: open ${oauthUrl} · stream/AirPlay at ${appUrl}`)
 );
