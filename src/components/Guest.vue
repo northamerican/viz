@@ -46,13 +46,26 @@ const comingUp = computed(() =>
     : []
 );
 
-onMounted(() => {
-  store.updateAppUrl();
+const refresh = () => {
   store.updatePlayout();
   store.updateQueues();
   store.updatePlayhead();
+};
+// Phones sleep: the live connection drops and doesn't replay what it missed,
+// so refetch whenever it (re)connects and whenever the page is shown again.
+const onVisible = () => {
+  if (document.visibilityState === "visible") refresh();
+};
+
+onMounted(() => {
+  refresh();
   const eventSource = vizEventListener();
-  onBeforeUnmount(() => eventSource.close());
+  eventSource.addEventListener("open", refresh);
+  document.addEventListener("visibilitychange", onVisible);
+  onBeforeUnmount(() => {
+    eventSource.close();
+    document.removeEventListener("visibilitychange", onVisible);
+  });
 });
 </script>
 

@@ -92,3 +92,12 @@ test("before anything airs, up next is every song", () => {
     ["a", "b"]
   );
 });
+
+test("in standby, a removed last item doesn't restart up next from the top", () => {
+  // b aired last (110–200) but was removed: the client queue no longer has it.
+  const items = [item("a"), item("c")];
+  assert.deepEqual(
+    upNext(items, ranges, null, 205).map(({ id }) => id),
+    ["c"]
+  );
+});

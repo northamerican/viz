@@ -23,13 +23,14 @@ export function itemProgress(
   return { elapsed, duration: Math.max(videoDuration, released) };
 }
 
-/** Same rule as the playout: these never air. */
+/** Songs that will air (interstitials air too, but aren't songs). */
 const airs = ({ type, removed, error, video }: QueueItemWithVideo) =>
   type === "track" && !removed && !error && !video?.error;
 
 /**
  * Songs coming up: after the current item, or in standby after the last item
- * that aired; everything if nothing has aired yet.
+ * that aired; everything if nothing has aired yet. Items removed from the
+ * queue are skipped when looking for the last one that aired.
  */
 export function upNext(
   items: QueueItemWithVideo[],
@@ -37,12 +38,14 @@ export function upNext(
   currentItemId: string | null,
   time: number | null
 ) {
-  const lastAiredId =
-    currentItemId ??
-    (time === null
-      ? null
-      : ranges.findLast(({ type, start }) => type === "video" && start <= time)
-          ?.queueItemId);
-  const after = items.findIndex(({ id }) => id === lastAiredId);
+  const index = (id: string | null) =>
+    items.findIndex((item) => item.id === id);
+  let after = index(currentItemId);
+  if (after === -1 && time !== null) {
+    for (let i = ranges.length - 1; i >= 0 && after === -1; i--) {
+      const { type, start, queueItemId } = ranges[i];
+      if (type === "video" && start <= time) after = index(queueItemId);
+    }
+  }
   return items.slice(after + 1).filter(airs);
 }
