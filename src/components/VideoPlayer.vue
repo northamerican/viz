@@ -203,6 +203,9 @@ const currentTimeDisplay = computed(() =>
   video {
     display: block;
     width: v-bind(receiverWidth);
+    /* Wider than the box before the squash; Tailwind's preflight caps video
+       at max-width: 100%, which would squash it twice. */
+    max-width: none;
     height: 100%;
     object-fit: contain;
     transform: scaleX(v-bind(displaySquish));
