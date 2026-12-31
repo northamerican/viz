@@ -1,5 +1,6 @@
 import type { NewQueueItem, QueuePlaylistReference } from "Viz";
 import { QueuesDb } from "../server/db/QueuesDb";
+import { downloadQueue } from "../server/queueDownloader";
 import { serialized, withInterstitials } from "../server/queueInterstitials";
 
 /**
@@ -18,6 +19,10 @@ export async function onAddItemsToQueue(
       await withInterstitials(queue, queueItems)
     );
   });
+  // Start downloading on the server, so songs added from the guest page
+  // download even when the host page (which also kicks this) isn't open.
+  // Does nothing if "download queue items" is off or a run is going.
+  downloadQueue();
 }
 
 export async function onAddPlaylistToQueue(

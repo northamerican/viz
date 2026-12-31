@@ -149,11 +149,12 @@ onMounted(() => {
               name="i-lucide-loader-circle"
               class="size-4 flex-none animate-spin text-dimmed"
             />
-            <UIcon
+            <span
               v-else-if="!item.video?.downloaded"
-              name="i-lucide-cloud-off"
-              class="size-4 flex-none text-dimmed"
-            />
+              class="flex-none text-xs text-dimmed"
+            >
+              Getting ready…
+            </span>
           </ListItem>
           <p v-if="!comingUp.length" class="px-1 py-3 text-sm text-muted">
             Nothing queued, add a song above.
