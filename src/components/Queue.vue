@@ -31,6 +31,8 @@ import { onLoadPlaylist } from "./Playlists.telefunc";
 import { newTracksInterval } from "../consts";
 import { formatDuration } from "../helpers";
 import { usePlayback } from "../composables/usePlayback";
+import { isRemote, sendControl } from "../tvControl";
+import { restartStream, stopStream } from "../player";
 import { PlayerId } from "../types/VizPlayer";
 
 const { currentQueueItem, currentRange, positionTime, seekableEnd } =
@@ -111,15 +113,12 @@ const removeItem = async (queueItem: QueueItem) => {
 const playQueue = async () => {
   // New stream session: the player's src changes to the new session's URL.
   store.playout = await onPlayQueue(props.queue.id);
-  await nextTick();
-  const { videoEl } = store;
-  videoEl.load();
-  if (videoEl.fastSeek) {
-    videoEl.fastSeek(0);
-  } else {
-    videoEl.currentTime = 0;
+  if (isRemote) {
+    sendControl({ action: "restart" });
+    return;
   }
-  videoEl.play();
+  await nextTick();
+  restartStream(store.videoEl);
 };
 
 // Both return right away: downloads run on the server, and progress arrives
@@ -137,9 +136,12 @@ const downloadQueue = () => {
 const clearQueue = async () => {
   const { videoEl } = store;
   store.playout = await onClearQueue(props.queue.id);
+  if (isRemote) {
+    sendControl({ action: "stop" });
+    return;
+  }
   await nextTick();
-  videoEl.pause();
-  videoEl.load();
+  stopStream(videoEl);
 };
 
 const updateQueueFromPlaylist = () =>

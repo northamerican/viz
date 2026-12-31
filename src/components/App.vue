@@ -9,15 +9,21 @@ import { useMediaSessionMetadata } from "../composables/useMediaSessionMetadata"
 import { useStreamGuards } from "../composables/useStreamGuards";
 import { useSpaceToPlayPause } from "../composables/useSpaceToPlayPause";
 import { useReportPlayhead } from "../composables/useReportPlayhead";
+import { useHostControl } from "../composables/useHostControl";
 import { isHostHostname } from "../playhead";
 import { store } from "../store";
 import { onEnsureFiller } from "../store.telefunc";
 
-useMediaSessionMetadata();
-useStreamGuards();
-useSpaceToPlayPause();
+// On any other device (opened with ?host) this page is a remote: no player,
+// so nothing to guard or report, and its controls go to the host page.
 const isHost = isHostHostname(location.hostname);
-if (isHost) useReportPlayhead();
+if (isHost) {
+  useMediaSessionMetadata();
+  useStreamGuards();
+  useReportPlayhead();
+}
+useSpaceToPlayPause();
+const listenForControl = isHost ? useHostControl() : null;
 
 const settingsOpen = ref(false);
 
@@ -32,14 +38,7 @@ onMounted(() => {
   onEnsureFiller();
 
   const eventSource = vizEventListener();
-  // Guests' play/pause: this page's player is what drives the TV. (Safari
-  // allows play() here once the page has been interacted with, e.g. Play.)
-  if (isHost) {
-    eventSource.addEventListener("control:play", () => {
-      if (store.videoEl?.paused) store.videoEl.play().catch(() => {});
-    });
-    eventSource.addEventListener("control:pause", () => store.videoEl?.pause());
-  }
+  listenForControl?.(eventSource);
 
   onBeforeUnmount(() => {
     eventSource.close();

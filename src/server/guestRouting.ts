@@ -8,12 +8,14 @@ const appPaths = ["/", "/index.html"];
 
 /**
  * Guests (anyone not on the host machine) who open the app get the guest
- * page instead. Returns the path to serve, or null to leave the request alone.
+ * page instead, unless they ask for the host page (?host). Returns the path
+ * to serve, or null to leave the request alone.
  */
 export const guestRewrite = (
   path: string,
-  remoteAddress: string | undefined
+  remoteAddress: string | undefined,
+  wantsHostPage = false
 ) =>
-  appPaths.includes(path) && !isLoopbackAddress(remoteAddress)
+  appPaths.includes(path) && !isLoopbackAddress(remoteAddress) && !wantsHostPage
     ? "/guest.html"
     : null;

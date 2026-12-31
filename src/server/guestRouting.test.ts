@@ -22,6 +22,11 @@ test("guests opening the app get the guest page", () => {
   );
 });
 
+test("any device asking for the host page (?host) gets the full app", () => {
+  assert.equal(guestRewrite("/", "192.168.68.50", true), null);
+  assert.equal(guestRewrite("/index.html", "::ffff:192.168.68.50", true), null);
+});
+
 test("the Mac gets the full app", () => {
   assert.equal(guestRewrite("/", "127.0.0.1"), null);
   assert.equal(guestRewrite("/index.html", "::1"), null);

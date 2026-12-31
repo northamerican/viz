@@ -15,7 +15,7 @@ import {
   m3u8Path,
   playheadPath,
   serverEventNames,
-  controlEventNames,
+  controlEventName,
 } from "../consts";
 import { setHostPlayhead } from "./hostPlayhead";
 import { guestRewrite } from "./guestRouting";
@@ -84,13 +84,15 @@ app.get(eventsPath, async (req, res) => {
     Connection: "keep-alive",
   });
 
-  const listeners = [...serverEventNames, ...controlEventNames].map(
-    (eventName) => {
-      const listener = () => res.write(`event: ${eventName}\ndata:\n\n`);
-      vizEventEmitter.on(eventName, listener);
-      return [eventName, listener] as const;
-    }
-  );
+  const eventNames = [...serverEventNames, controlEventName];
+  const listeners = eventNames.map((eventName) => {
+    const listener = (payload?: unknown) =>
+      res.write(
+        `event: ${eventName}\ndata:${payload === undefined ? "" : ` ${JSON.stringify(payload)}`}\n\n`
+      );
+    vizEventEmitter.on(eventName, listener);
+    return [eventName, listener] as const;
+  });
 
   // The emitter is global: without this, every page load and reconnect
   // leaves listeners behind that write to a closed response forever.
@@ -102,9 +104,14 @@ app.get(eventsPath, async (req, res) => {
   });
 });
 
-// Guests (any device but this machine) get the guest page; the host gets the app.
+// Guests (any device but this machine) get the guest page; the host gets the
+// app, as does any device that asks for it with ?host (it acts as a remote).
 app.get(["/", "/index.html"], (req, _res, next) => {
-  const rewrite = guestRewrite(req.path, req.socket.remoteAddress);
+  const rewrite = guestRewrite(
+    req.path,
+    req.socket.remoteAddress,
+    "host" in req.query
+  );
   if (rewrite) req.url = rewrite;
   next();
 });

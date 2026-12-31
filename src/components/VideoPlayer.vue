@@ -6,6 +6,7 @@ import { usePlayback } from "../composables/usePlayback";
 import AirPlayControl from "./AirPlayControl.vue";
 import Seeker from "./Seeker.vue";
 import { useAirPlayState } from "../composables/useAirPlayState";
+import { isRemote, sendSeek, tvAvailable } from "../tvControl";
 import { formatDuration, nowPlayingText, videoThumbnailUrl } from "../helpers";
 const {
   currentVideoTime,
@@ -27,7 +28,8 @@ const { isAirPlaying } = useAirPlayState();
 const nowPlaying = computed(() =>
   nowPlayingText(currentQueueItem.value?.track, currentRange.value?.type)
 );
-// While casting, the box shows the song's thumbnail, not the (hidden) frame.
+// While casting, the box shows the song's thumbnail, not the (hidden) frame;
+// so does a remote (the host page on a phone), which has no player.
 const castingThumbnail = computed(() =>
   videoThumbnailUrl(currentQueueItem.value?.video)
 );
@@ -45,7 +47,10 @@ const mediaSrc = computed(() => {
 });
 
 // The bar spans everything queued, but only the released part is seekable.
-const seekTo = (time: number) => store.videoEl.fastSeek(time);
+const seekTo = (time: number) =>
+  isRemote ? sendSeek(time) : store.videoEl.fastSeek(time);
+// A remote has nothing to control while the host page is closed.
+const noTv = computed(() => isRemote && !tvAvailable.value);
 
 // The preview shows the picture as it lands on the TV. The stream is stretched
 // by receiver/display (see processVideo), so: fit the frame into a box at the
@@ -76,7 +81,7 @@ const currentTimeDisplay = computed(() =>
 
 <template>
   <section
-    class="player flex items-center gap-4 rounded-xl bg-elevated/40 p-3 ring ring-default"
+    class="player flex flex-wrap items-center gap-4 rounded-xl bg-elevated/40 p-3 ring ring-default"
   >
     <!-- Kept rendered (transparent, not display:none) while casting, so Safari
          keeps treating the video as a rendered element. -->
@@ -84,7 +89,20 @@ const currentTimeDisplay = computed(() =>
       class="screen relative rounded-lg ring ring-default"
       :class="{ casting: isAirPlaying }"
     >
+      <template v-if="isRemote">
+        <img
+          v-if="castingThumbnail"
+          :src="castingThumbnail"
+          alt=""
+          class="absolute inset-0 size-full cursor-pointer object-cover"
+          @click="playPause"
+        />
+        <div v-else class="absolute inset-0 flex items-center justify-center">
+          <UIcon name="i-lucide-tv" class="size-8 text-dimmed" />
+        </div>
+      </template>
       <video
+        v-else
         id="video"
         :ref="(el) => (store.videoEl = el as HTMLMediaElement)"
         :src="mediaSrc"
@@ -115,7 +133,7 @@ const currentTimeDisplay = computed(() =>
         </div>
       </template>
     </div>
-    <div class="deck flex min-w-0 flex-1 flex-col gap-3">
+    <div class="deck flex min-w-64 flex-1 flex-col gap-3">
       <div class="flex min-w-0 items-center gap-3">
         <div class="min-w-0 flex-1">
           <template v-if="nowPlaying">
@@ -137,9 +155,17 @@ const currentTimeDisplay = computed(() =>
             </p>
           </template>
         </div>
-        <AirPlayControl />
+        <AirPlayControl v-if="!isRemote" />
+        <UBadge
+          v-else
+          icon="i-lucide-tv"
+          :label="noTv ? 'TV not playing' : 'Remote'"
+          color="neutral"
+          variant="subtle"
+          class="flex-none"
+        />
       </div>
-      <div class="controls flex items-center gap-1">
+      <div class="controls flex flex-wrap items-center gap-1">
         <UFieldGroup>
           <UTooltip text="Previous track">
             <UButton
@@ -147,7 +173,7 @@ const currentTimeDisplay = computed(() =>
               color="neutral"
               variant="outline"
               aria-label="Previous track"
-              :disabled="!store.playout"
+              :disabled="!store.playout || noTv"
               @click="previousTrack"
             />
           </UTooltip>
@@ -157,13 +183,14 @@ const currentTimeDisplay = computed(() =>
               color="neutral"
               variant="outline"
               aria-label="Back 10 seconds"
-              :disabled="currentVideoTime <= 0"
+              :disabled="currentVideoTime <= 0 || noTv"
               @click="skipBy(-10)"
             />
           </UTooltip>
           <UButton
             :icon="isPlaying ? 'i-lucide-pause' : 'i-lucide-play'"
             :aria-label="isPlaying ? 'Pause' : 'Play'"
+            :disabled="noTv"
             @click="playPause"
           />
           <UTooltip text="Forward 10 seconds">
@@ -172,7 +199,7 @@ const currentTimeDisplay = computed(() =>
               color="neutral"
               variant="outline"
               aria-label="Forward 10 seconds"
-              :disabled="currentVideoTime >= seekableEnd"
+              :disabled="currentVideoTime >= seekableEnd || noTv"
               @click="skipBy(10)"
             />
           </UTooltip>
@@ -182,7 +209,7 @@ const currentTimeDisplay = computed(() =>
               color="neutral"
               variant="outline"
               aria-label="Next track"
-              :disabled="nextTrackStart === undefined"
+              :disabled="nextTrackStart === undefined || noTv"
               @click="nextTrack"
             />
           </UTooltip>
@@ -193,7 +220,7 @@ const currentTimeDisplay = computed(() =>
         <Seeker
           :value="currentVideoTime"
           :max="totalDuration"
-          :seekable-max="seekableEnd"
+          :seekable-max="noTv ? 0 : seekableEnd"
           @seek="seekTo"
         />
         <span class="time-display">{{

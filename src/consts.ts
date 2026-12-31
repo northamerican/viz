@@ -16,8 +16,8 @@ export const serverEventNames = [
   "playhead:write",
 ] as const;
 
-/** Sent to the host page, which plays the stream (guests have no player). */
-export const controlEventNames = ["control:play", "control:pause"] as const;
+/** Carries a ControlCommand to the host page, the one playing to the TV. */
+export const controlEventName = "control";
 
 export const interstitalEveryTracksCount = 2;
 export const dialogAlternateVideoCount = 6;

@@ -5,6 +5,5 @@ declare global {
   var vizEventEmitter: EventEmitter;
   /** Latest host playhead report (server only, in memory). */
   var vizHostPlayhead:
-    | { report: PlayheadReport; receivedAt: number }
-    | undefined;
+    { report: PlayheadReport; receivedAt: number } | undefined;
 }

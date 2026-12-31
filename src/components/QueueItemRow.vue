@@ -17,6 +17,7 @@ const scrubberAt = (x: number, y: number) => {
 </script>
 
 <script setup lang="ts">
+import { isRemote, sendControl, sendSeek } from "../tvControl";
 import type { QueueItem } from "Viz";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { store } from "../store";
@@ -100,6 +101,10 @@ const seek = (itemTime: number) => {
   const streamTime = toStreamTime(itemTime);
   if (streamTime === undefined) return;
   const time = Math.min(streamTime, props.seekableEnd);
+  if (isRemote) {
+    sendSeek(time);
+    return;
+  }
   const { videoEl } = store;
   // fastSeek only within the playing item: when entering another item, a
   // keyframe snap could land in the previous one.
@@ -141,6 +146,15 @@ const seekShowing = (itemTime: number) => {
 // its top. Either way it plays.
 const play = (e: PointerEvent) => {
   if (!playable.value) return;
+  if (isRemote) {
+    const streamTime = props.isCurrent
+      ? toStreamTime(itemTimeAt(e.clientX))
+      : ranges.value[0].start;
+    if (streamTime === undefined) return;
+    const time = Math.min(streamTime, props.seekableEnd);
+    sendControl({ action: "playFrom", time });
+    return;
+  }
   const { videoEl } = store;
   if (props.isCurrent) seekShowing(itemTimeAt(e.clientX));
   // currentTime, not fastSeek: a keyframe snap could land in the previous item.

@@ -1,13 +1,19 @@
 import { ref, computed, watch, onScopeDispose } from "vue";
 import { store } from "../store";
 import { isHostHostname, pagePosition, resolveStreamTime } from "../playhead";
+import { isRemote, sendControl, toggleTv, tvShowsPlaying } from "../tvControl";
 
 const timeEvents = ["loadeddata", "timeupdate", "durationchange", "progress"];
 
+/**
+ * The player's state and controls. On a remote (any device but the host
+ * machine) there's no player: state is the TV's, as the host page reports
+ * it, and controls are sent to the host page to carry out.
+ */
 export function usePlayback() {
-  const currentVideoTime = ref(0);
-  const seekableEnd = ref(0);
-  const isPlaying = ref(false);
+  const ownTime = ref(0);
+  const ownSeekableEnd = ref(0);
+  const ownPlaying = ref(false);
   // Other pages show what's on the TV: the host's playhead (or the channel
   // clock), not their own player, which joins at the live edge (or sits at 0
   // on iOS until played). Pages with no player (guest page) always do.
@@ -18,7 +24,7 @@ export function usePlayback() {
     pagePosition(
       isHost,
       !!store.videoEl,
-      currentVideoTime.value,
+      ownTime.value,
       isHost && store.videoEl
         ? null
         : resolveStreamTime(
@@ -30,26 +36,41 @@ export function usePlayback() {
     )
   );
 
+  /** The player's time, or on a remote what's on the TV (0 if nothing). */
+  const currentVideoTime = computed(() => {
+    if (!isRemote) return ownTime.value;
+    return Number.isNaN(positionTime.value) ? 0 : positionTime.value;
+  });
+  /** How far the player can seek; on a remote, the host clamps to its own. */
+  const seekableEnd = computed(() =>
+    isRemote ? listedEnd.value : ownSeekableEnd.value
+  );
+  const isPlaying = computed(() =>
+    isRemote ? tvShowsPlaying.value : ownPlaying.value
+  );
+
   const handlePause = () => {
-    isPlaying.value = false;
+    ownPlaying.value = false;
   };
 
   const handlePlay = () => {
-    isPlaying.value = true;
+    ownPlaying.value = true;
   };
 
   const handleTimeUpdate = () => {
     if (store.videoEl) {
-      currentVideoTime.value = store.videoEl.currentTime;
+      ownTime.value = store.videoEl.currentTime;
       const { seekable } = store.videoEl;
-      seekableEnd.value = seekable.length
+      ownSeekableEnd.value = seekable.length
         ? seekable.end(seekable.length - 1)
         : 0;
     }
   };
 
   const playPause = () => {
-    if (isPlaying.value) {
+    if (isRemote) {
+      toggleTv();
+    } else if (isPlaying.value) {
       store.videoEl.pause();
     } else {
       store.videoEl.play();
@@ -66,7 +87,7 @@ export function usePlayback() {
       el.addEventListener(eventType, handleTimeUpdate);
     });
     // Components mounted mid-playback (or while paused) start in sync.
-    isPlaying.value = !el.paused;
+    ownPlaying.value = !el.paused;
     handleTimeUpdate();
   };
 
@@ -156,6 +177,10 @@ export function usePlayback() {
 
   /** Seek within what the player can reach (Safari holds back the live edge). */
   const seekStream = (time: number) => {
+    if (isRemote) {
+      sendControl({ action: "seek", time });
+      return;
+    }
     const el = store.videoEl;
     if (!el) return;
     const start = el.seekable.length ? el.seekable.start(0) : 0;
@@ -165,7 +190,9 @@ export function usePlayback() {
   };
 
   const skipBy = (seconds: number) =>
-    seekStream(currentVideoTime.value + seconds);
+    isRemote
+      ? void sendControl({ action: "skip", seconds })
+      : seekStream(currentVideoTime.value + seconds);
 
   // Small margin so a seek that lands exactly on a start counts as "there".
   const startEpsilon = 0.25;
@@ -181,6 +208,10 @@ export function usePlayback() {
   });
 
   const nextTrack = () => {
+    if (isRemote) {
+      sendControl({ action: "next" });
+      return;
+    }
     if (nextTrackStart.value !== undefined) seekStream(nextTrackStart.value);
   };
 
@@ -191,6 +222,10 @@ export function usePlayback() {
   // one when already near its start. From filler, the track before it counts
   // as current.
   const previousTrack = () => {
+    if (isRemote) {
+      sendControl({ action: "previous" });
+      return;
+    }
     const starts = trackStarts.value;
     const time = currentVideoTime.value;
     const currentIndex = starts.findLastIndex(
@@ -227,6 +262,7 @@ export function usePlayback() {
     currentRange,
     currentQueueItem,
     playPause,
+    seekStream,
     skipBy,
     nextTrack,
     nextTrackStart,

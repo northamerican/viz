@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { store } from "../store";
 import { vizEventListener } from "../vizEventListener";
 import { usePlayback } from "../composables/usePlayback";
@@ -10,10 +10,10 @@ import {
   videoThumbnailUrl,
 } from "../helpers";
 import { itemProgress, played, upNext } from "../guestQueue";
-import { hostReportMaxAgeMs } from "../playhead";
+import { toggleTv, tvAvailable, tvShowsPlaying } from "../tvControl";
 import AddLinkForm from "./AddLinkForm.vue";
 import ListItem from "./ListItem.vue";
-import { onGuestPlayPause, onRemoveGuestQueueItem } from "./Guest.telefunc";
+import { onRemoveGuestQueueItem } from "./Guest.telefunc";
 import { guestItemIds, guestToken, rememberGuestItem } from "../guestToken";
 
 // The page other devices get: what's on the TV (with play/pause, relayed to
@@ -67,42 +67,14 @@ const visiblePlayed = computed(() =>
 );
 
 // Play/pause goes to the host page, the one driving the TV; there's nothing
-// to control while it's closed. Its report (playhead) says which state it's
-// in; between a tap and that report, show what was asked for.
-const hostPaused = computed(() => {
-  const host = store.hostPlayhead;
-  if (!host || host.gone || host.sessionId !== store.playout?.sessionId)
-    return null;
-  const age = host.ageMs + (Date.now() - host.receivedAt);
-  return age < hostReportMaxAgeMs ? host.paused : null;
-});
-const requestedPlay = ref<boolean | null>(null);
-let requestTimer: ReturnType<typeof setTimeout> | undefined;
-watch(
-  () => store.hostPlayhead,
-  () => (requestedPlay.value = null)
-);
-const showPlaying = computed(() =>
-  requestedPlay.value !== null
-    ? requestedPlay.value
-    : hostPaused.value === false
-);
+// to control while it's closed.
 const playPause = async () => {
-  const play = !showPlaying.value;
-  requestedPlay.value = play;
-  clearTimeout(requestTimer);
-  // The host didn't respond (e.g. the browser blocked play): show the truth.
-  requestTimer = setTimeout(() => (requestedPlay.value = null), 5000);
-  try {
-    await onGuestPlayPause(play);
-  } catch {
-    requestedPlay.value = null;
+  if (!(await toggleTv()))
     toast.add({
       title: "Couldn't reach viz, try again",
       icon: "i-lucide-circle-alert",
       color: "error",
     });
-  }
 };
 
 // Songs this guest added can be removed until they start streaming (what's
@@ -166,7 +138,6 @@ onMounted(() => {
   onBeforeUnmount(() => {
     eventSource.close();
     document.removeEventListener("visibilitychange", onVisible);
-    clearTimeout(requestTimer);
   });
 });
 </script>
@@ -220,11 +191,11 @@ onMounted(() => {
           </div>
           <div class="flex items-center gap-3">
             <UButton
-              :icon="showPlaying ? 'i-lucide-pause' : 'i-lucide-play'"
-              :aria-label="showPlaying ? 'Pause' : 'Play'"
+              :icon="tvShowsPlaying ? 'i-lucide-pause' : 'i-lucide-play'"
+              :aria-label="tvShowsPlaying ? 'Pause' : 'Play'"
               size="lg"
               class="flex-none rounded-full"
-              :disabled="hostPaused === null"
+              :disabled="!tvAvailable"
               @click="playPause"
             />
             <template v-if="progress">
@@ -239,7 +210,7 @@ onMounted(() => {
                 {{ formatDuration(progress.duration) }}
               </span>
             </template>
-            <span v-else-if="hostPaused === null" class="text-xs text-dimmed">
+            <span v-else-if="!tvAvailable" class="text-xs text-dimmed">
               The TV isn't playing anything
             </span>
           </div>
