@@ -125,53 +125,55 @@ const currentTimeDisplay = computed(() =>
         <AirPlayControl />
       </div>
       <div class="controls flex items-center gap-1">
-        <UTooltip text="Previous track">
+        <UFieldGroup>
+          <UTooltip text="Previous track">
+            <UButton
+              icon="i-lucide-skip-back"
+              color="neutral"
+              variant="outline"
+              aria-label="Previous track"
+              :disabled="!store.playout"
+              @click="previousTrack"
+            />
+          </UTooltip>
+          <UTooltip text="Back 10 seconds">
+            <UButton
+              icon="i-lucide-rotate-ccw"
+              color="neutral"
+              variant="outline"
+              aria-label="Back 10 seconds"
+              :disabled="currentVideoTime <= 0"
+              @click="skipBy(-10)"
+            />
+          </UTooltip>
           <UButton
-            icon="i-lucide-skip-back"
+            :icon="isPlaying ? 'i-lucide-pause' : 'i-lucide-play'"
+            :aria-label="isPlaying ? 'Pause' : 'Play'"
             color="neutral"
-            variant="ghost"
-            aria-label="Previous track"
-            :disabled="!store.playout"
-            @click="previousTrack"
+            variant="outline"
+            @click="playPause"
           />
-        </UTooltip>
-        <UTooltip text="Back 10 seconds">
-          <UButton
-            icon="i-lucide-rotate-ccw"
-            color="neutral"
-            variant="ghost"
-            aria-label="Back 10 seconds"
-            :disabled="currentVideoTime <= 0"
-            @click="skipBy(-10)"
-          />
-        </UTooltip>
-        <UButton
-          :icon="isPlaying ? 'i-lucide-pause' : 'i-lucide-play'"
-          :aria-label="isPlaying ? 'Pause' : 'Play'"
-          size="lg"
-          class="rounded-full"
-          @click="playPause"
-        />
-        <UTooltip text="Forward 10 seconds">
-          <UButton
-            icon="i-lucide-rotate-cw"
-            color="neutral"
-            variant="ghost"
-            aria-label="Forward 10 seconds"
-            :disabled="currentVideoTime >= seekableEnd"
-            @click="skipBy(10)"
-          />
-        </UTooltip>
-        <UTooltip text="Next track">
-          <UButton
-            icon="i-lucide-skip-forward"
-            color="neutral"
-            variant="ghost"
-            aria-label="Next track"
-            :disabled="nextTrackStart === undefined"
-            @click="nextTrack"
-          />
-        </UTooltip>
+          <UTooltip text="Forward 10 seconds">
+            <UButton
+              icon="i-lucide-rotate-cw"
+              color="neutral"
+              variant="outline"
+              aria-label="Forward 10 seconds"
+              :disabled="currentVideoTime >= seekableEnd"
+              @click="skipBy(10)"
+            />
+          </UTooltip>
+          <UTooltip text="Next track">
+            <UButton
+              icon="i-lucide-skip-forward"
+              color="neutral"
+              variant="outline"
+              aria-label="Next track"
+              :disabled="nextTrackStart === undefined"
+              @click="nextTrack"
+            />
+          </UTooltip>
+        </UFieldGroup>
         <span class="time-display ml-2 text-right">{{
           currentTimeDisplay
         }}</span>
