@@ -10,6 +10,7 @@ import { useStreamGuards } from "../composables/useStreamGuards";
 import { useSpaceToPlayPause } from "../composables/useSpaceToPlayPause";
 import { useReportPlayhead } from "../composables/useReportPlayhead";
 import { useHostControl } from "../composables/useHostControl";
+import { useResumeAfterReload } from "../composables/useResumeAfterReload";
 import { isHostHostname } from "../playhead";
 import { store } from "../store";
 import { onEnsureFiller } from "../store.telefunc";
@@ -21,6 +22,16 @@ if (isHost) {
   useMediaSessionMetadata();
   useStreamGuards();
   useReportPlayhead();
+  const toast = useToast();
+  useResumeAfterReload(() =>
+    toast.add({
+      title: "Press play to resume",
+      description:
+        "The browser blocked auto-play after the reload. In Safari, allow it in Settings → Websites → Auto-Play.",
+      icon: "i-lucide-play",
+      duration: 10000,
+    })
+  );
 }
 useSpaceToPlayPause();
 const listenForControl = isHost ? useHostControl() : null;
