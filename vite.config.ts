@@ -1,7 +1,27 @@
 import { telefunc } from "telefunc/vite";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import ui from "@nuxt/ui/vite";
 
 export default defineConfig({
-  plugins: [vue(), telefunc()],
+  plugins: [
+    vue(),
+    // No vue-router here: links render as plain anchors.
+    ui({
+      router: false,
+      ui: {
+        colors: { primary: "amber", neutral: "zinc" },
+        button: { slots: { base: "cursor-pointer" } },
+      },
+      // Bundle the icons the app uses, so it works without the Iconify API.
+      // The scan only reads templates: icons named in .ts files go in `icons`.
+      icon: {
+        clientBundle: {
+          scan: true,
+          icons: ["simple-icons:spotify", "simple-icons:youtube"],
+        },
+      },
+    }),
+    telefunc(),
+  ],
 });

@@ -42,18 +42,19 @@ const onInput = (e: Event) => {
 
 <style scoped>
 .seeker {
-  flex-grow: 1;
+  --track: var(--ui-text);
   height: 6px;
-  border-radius: 3px;
+  border-radius: 999px;
   appearance: none;
   -webkit-appearance: none;
   background: linear-gradient(
     to right,
-    var(--primary) 0 var(--played),
-    color-mix(in srgb, var(--primary) 45%, transparent) 0 var(--seekable),
-    color-mix(in srgb, var(--primary) 15%, transparent) 0
+    var(--ui-primary) 0 var(--played),
+    color-mix(in oklab, var(--track) 35%, transparent) 0 var(--seekable),
+    color-mix(in oklab, var(--track) 12%, transparent) 0
   );
   cursor: pointer;
+  outline: none;
 
   &:disabled {
     cursor: default;
@@ -64,14 +65,26 @@ const onInput = (e: Event) => {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--ui-primary);
+  box-shadow: 0 0 0 3px var(--ui-bg);
+  transition: transform 0.15s;
+}
+.seeker:hover::-webkit-slider-thumb,
+.seeker:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.2);
 }
 .seeker::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border: none;
   border-radius: 50%;
-  background: var(--primary);
+  background: var(--ui-primary);
+  box-shadow: 0 0 0 3px var(--ui-bg);
+}
+.seeker:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--ui-bg),
+    0 0 0 4px var(--ui-primary);
 }
 .seeker:disabled::-webkit-slider-thumb {
   visibility: hidden;

@@ -4,8 +4,20 @@ import { usePlayback } from "./usePlayback";
 
 // Fields where Space is part of using the control (typing, opening a
 // select, ticking a checkbox). The range seeker is the one input Space has
-// no use in, so it's captured like everything else.
-const spaceFields = "textarea, select, input:not([type=range])";
+// no use in, so it's captured like everything else. The role selectors cover
+// Nuxt UI's switches, selects and menus, which are buttons, not inputs.
+const spaceFields = [
+  "textarea",
+  "select",
+  "input:not([type=range])",
+  "[role=switch]",
+  "[role=checkbox]",
+  "[role=combobox]",
+  "[role=listbox]",
+  "[role=option]",
+  "[role=menu]",
+  "[role=menuitem]",
+].join(", ");
 
 const keepsSpace = (target: EventTarget | null) => {
   if (!(target instanceof HTMLElement)) return false;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, watch } from "vue";
 import {
   displayAspectRatios,
   maxQualityOptions,
@@ -6,144 +7,153 @@ import {
   widescreenFitOptions,
 } from "../consts";
 import { store } from "../store";
+import type { VizSettings } from "../types/VizStore";
 import { onDeleteVideos, onSaveSettings } from "./Settings.telefunc";
 
-const props = defineProps<{ onClose: () => void }>();
+const open = defineModel<boolean>("open", { default: false });
+const toast = useToast();
+
+const update = <K extends keyof VizSettings>(key: K, value: VizSettings[K]) => {
+  store.settings[key] = value;
+  onSaveSettings(store.settings);
+};
+
+// Deleting every video is two clicks: the first arms the button.
+const confirmingDelete = ref(false);
+const deleting = ref(false);
+watch(open, () => (confirmingDelete.value = false));
+
+const deleteVideos = async () => {
+  if (!confirmingDelete.value) {
+    confirmingDelete.value = true;
+    return;
+  }
+  deleting.value = true;
+  try {
+    await onDeleteVideos();
+    // The server also turned off downloads.
+    await store.updateSettings();
+    toast.add({
+      title: "Videos deleted",
+      icon: "i-lucide-trash-2",
+      color: "success",
+    });
+  } catch (error) {
+    console.error(error);
+    toast.add({
+      title: "Couldn't delete videos",
+      icon: "i-lucide-circle-alert",
+      color: "error",
+    });
+  } finally {
+    deleting.value = false;
+    confirmingDelete.value = false;
+  }
+};
 </script>
 
 <template>
-  <!-- Teleported to <body> so it isn't painted under later page columns
-       (or clipped by its scrolling ancestor). -->
-  <Teleport to="body">
-    <dialog open @click.self="props.onClose">
-      <div class="dialog-content">
-        <header>
-          <h1>Settings</h1>
-          <button @click="props.onClose" aria-label="Close settings">✕</button>
-        </header>
-        <label
-          ><input
-            type="checkbox"
-            v-model="store.settings.downloadQueueItems"
-            @change="() => onSaveSettings(store.settings)"
-          />Download queue items</label
-        >
+  <UModal
+    v-model:open="open"
+    title="Settings"
+    description="Changes are saved as you make them."
+    :ui="{ content: 'sm:max-w-lg' }"
+  >
+    <template #body>
+      <div class="flex flex-col gap-6">
+        <section class="flex flex-col gap-4">
+          <h3 class="text-xs font-semibold tracking-wide text-muted uppercase">
+            Downloads
+          </h3>
+          <USwitch
+            :model-value="!!store.settings.downloadQueueItems"
+            label="Download queue items"
+            description="Fetch and encode videos as tracks are queued."
+            @update:model-value="update('downloadQueueItems', $event)"
+          />
+          <UFormField
+            label="Maximum video quality"
+            orientation="horizontal"
+            :ui="{ container: 'w-36' }"
+          >
+            <USelect
+              :model-value="store.settings.maxQuality"
+              :items="maxQualityOptions"
+              class="w-full"
+              @update:model-value="
+                update('maxQuality', $event as VizSettings['maxQuality'])
+              "
+            />
+          </UFormField>
+        </section>
 
-        <div>
-          <label>
-            Maximum video download quality
-            <select
-              name="maxQuality"
-              v-model="store.settings.maxQuality"
-              @change="() => onSaveSettings(store.settings)"
-            >
-              <option
-                v-for="quality in maxQualityOptions"
-                :value="quality.value"
-                :key="quality.label"
-              >
-                {{ quality.label }}
-              </option>
-            </select>
-          </label>
-        </div>
+        <USeparator />
 
-        <div>
-          <label>
-            Receiver aspect ratio
-            <select
-              name="receiverRatio"
-              v-model="store.settings.receiverAspectRatio"
-              @change="() => onSaveSettings(store.settings)"
-            >
-              <option
-                v-for="ratio in receiverAspectRatios"
-                :value="ratio.value"
-                :key="ratio.label"
-              >
-                {{ ratio.label }}
-              </option>
-            </select>
-          </label>
-        </div>
-        <div>
-          <label>
-            Display aspect ratio
-            <select
-              name="displayRatio"
-              v-model="store.settings.displayAspectRatio"
-              @change="() => onSaveSettings(store.settings)"
-            >
-              <option
-                v-for="ratio in displayAspectRatios"
-                :value="ratio.value"
-                :key="ratio.label"
-              >
-                {{ ratio.label }}
-              </option>
-            </select>
-          </label>
-        </div>
-        <div>
-          <label>
-            Widescreen fit
-            <select
-              name="widescreenFit"
-              v-model="store.settings.widescreenFit"
-              @change="() => onSaveSettings(store.settings)"
-            >
-              <option
-                v-for="fit in widescreenFitOptions"
-                :value="fit.value"
-                :key="fit.value"
-              >
-                {{ fit.label }}
-              </option>
-            </select>
-          </label>
-        </div>
-        <div>
-          <button @click="onDeleteVideos">Delete Videos</button>
-        </div>
+        <section class="flex flex-col gap-4">
+          <h3 class="text-xs font-semibold tracking-wide text-muted uppercase">
+            Picture
+          </h3>
+          <UFormField
+            label="Receiver aspect ratio"
+            description="What the AirPlay receiver outputs."
+            orientation="horizontal"
+            :ui="{ container: 'w-36' }"
+          >
+            <USelect
+              :model-value="store.settings.receiverAspectRatio"
+              :items="receiverAspectRatios"
+              class="w-full"
+              @update:model-value="update('receiverAspectRatio', $event)"
+            />
+          </UFormField>
+          <UFormField
+            label="Display aspect ratio"
+            description="The shape of the screen it's shown on."
+            orientation="horizontal"
+            :ui="{ container: 'w-36' }"
+          >
+            <USelect
+              :model-value="store.settings.displayAspectRatio"
+              :items="displayAspectRatios"
+              class="w-full"
+              @update:model-value="update('displayAspectRatio', $event)"
+            />
+          </UFormField>
+          <UFormField
+            label="Widescreen fit"
+            description="How videos wider than the display are fit."
+            orientation="horizontal"
+            :ui="{ container: 'w-36' }"
+          >
+            <USelect
+              :model-value="store.settings.widescreenFit"
+              :items="widescreenFitOptions"
+              class="w-full"
+              @update:model-value="update('widescreenFit', $event)"
+            />
+          </UFormField>
+        </section>
+
+        <USeparator />
+
+        <section class="flex items-center justify-between gap-4">
+          <div>
+            <h3 class="text-sm font-medium">Delete videos</h3>
+            <p class="text-sm text-muted">
+              Removes every downloaded video and turns downloads off.
+            </p>
+          </div>
+          <UButton
+            :label="confirmingDelete ? 'Confirm delete' : 'Delete videos'"
+            icon="i-lucide-trash-2"
+            color="error"
+            :variant="confirmingDelete ? 'solid' : 'soft'"
+            :loading="deleting"
+            class="flex-none"
+            @click="deleteVideos"
+          />
+        </section>
       </div>
-    </dialog>
-  </Teleport>
+    </template>
+  </UModal>
 </template>
-
-<style scoped>
-/* Same full-screen backdrop as QueueItemDialog; click outside to close. */
-dialog {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  position: fixed;
-  border: none;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background-color: rgb(0 0 0 / 25%);
-  z-index: 1000;
-}
-
-.dialog-content {
-  background: var(--background);
-  padding: 1rem;
-  max-height: 85vh;
-  min-width: min(30rem, 90vw);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-
-  header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-
-    h1 {
-      margin: 0;
-    }
-  }
-}
-</style>

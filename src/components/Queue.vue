@@ -10,7 +10,8 @@ import ListItem from "./ListItem.vue";
 import ActionsMenu from "./ActionsMenu.vue";
 import QueueItemDialog from "./QueueItemDialog.vue";
 import QueueItemRow from "./QueueItemRow.vue";
-import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import PanelHeader from "./PanelHeader.vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   onGetVideo,
   onDownloadVideo,
@@ -24,6 +25,7 @@ import {
 } from "./Queue.telefunc";
 import { store } from "../store";
 import players from "../players";
+import { playerIcons } from "../playerIcons";
 import { onLoadPlaylist } from "./Playlists.telefunc";
 import { newTracksInterval } from "../consts";
 import { formatDuration } from "../helpers";
@@ -32,7 +34,7 @@ import { PlayerId } from "../types/VizPlayer";
 
 const { currentQueueItem, currentRange, currentVideoTime, seekableEnd } =
   usePlayback();
-const props = defineProps<{ queue: Queue }>();
+const props = defineProps<{ queue: Queue; queues?: Queue[] }>();
 const queueItemDialogItem = ref<QueueItem>(null);
 // A getter, not the value: reading the playhead here would re-render the
 // whole queue on every timeupdate; only the playing row should.
@@ -52,13 +54,33 @@ const fillerAfter = (queueItemId: string | null): PlayoutRange[] =>
 const itemTypeIcon = (type: ItemType) => {
   switch (type) {
     case "interstitial":
-      return "🎬";
+      return "i-lucide-clapperboard";
     case "track":
-      return "🎵";
+      return "i-lucide-music";
     default:
-      return "";
+      return "i-lucide-film";
   }
 };
+
+/** "12 tracks · 3 interstitials · 48:10" */
+const summary = computed(() => {
+  const count = (type: ItemType) =>
+    props.queue.items.filter((item) => item.type === type).length;
+  const plural = (n: number, word: string) =>
+    `${n} ${word}${n === 1 ? "" : "s"}`;
+  const duration = props.queue.items.reduce(
+    (total, item) => total + (item.video?.duration ?? 0),
+    0
+  );
+  const interstitials = count("interstitial");
+  return [
+    plural(count("track"), "track"),
+    interstitials && plural(interstitials, "interstitial"),
+    duration && formatDuration(duration),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+});
 
 const getPlaylist = async (
   playerId: PlayerId,
@@ -72,9 +94,9 @@ const getPlaylist = async (
 
 const handlePlaylistUpdatesQueue = async (
   playlistReference: QueuePlaylistReference,
-  event: Event
+  checked: boolean
 ) => {
-  const checked = (event.target as HTMLInputElement).checked;
+  playlistReference.updatesQueue = checked;
   await onUpdatePlaylistReference(props.queue.id, playlistReference.id, {
     updatesQueue: checked,
   });
@@ -152,11 +174,13 @@ const queueItemActionsMenuOptions = (queueItem: QueueItem) => [
   {
     action: () => downloadVideo(queueItem),
     label: "Get Video",
+    icon: "i-lucide-download",
     disabled: queueItem.video?.downloaded || queueItem.video?.downloading,
   },
   {
     action: () => openQueueItemDialog(queueItem),
     label: "Get Info",
+    icon: "i-lucide-info",
     disabled: !queueItem.video,
   },
   {
@@ -168,15 +192,16 @@ const queueItemActionsMenuOptions = (queueItem: QueueItem) => [
       );
     },
     label: "Go to Playlist",
+    icon: "i-lucide-list-music",
     disabled: !queueItem.video?.sourceUrl,
   },
-  { action: () => removeItem(queueItem), label: "Remove from Queue" },
   {},
   {
     action: () => {
       window.open(queueItem.video.sourceUrl, "_blank");
     },
     label: "Go to YouTube Video",
+    icon: "i-simple-icons-youtube",
     disabled: !queueItem.video?.sourceUrl,
   },
   {
@@ -184,6 +209,14 @@ const queueItemActionsMenuOptions = (queueItem: QueueItem) => [
       window.open(queueItem.track.playerUrl, "_blank");
     },
     label: `Go to ${players[queueItem.track.player].name} Song`,
+    icon: playerIcons[queueItem.track.player].icon,
+  },
+  {},
+  {
+    action: () => removeItem(queueItem),
+    label: "Remove from Queue",
+    icon: "i-lucide-trash-2",
+    color: "error" as const,
   },
 ];
 const playlistActionsMenuOptions = (
@@ -193,6 +226,8 @@ const playlistActionsMenuOptions = (
     action: () =>
       onRemovePlaylistReference(props.queue.id, playlistReference.id),
     label: "Remove playlist",
+    icon: "i-lucide-trash-2",
+    color: "error" as const,
   },
 ];
 onMounted(() => {
@@ -213,32 +248,49 @@ onUnmounted(() => clearInterval(newTracksTimer));
 </script>
 
 <template>
-  <div class="queue-controls">
-    <button
-      @click="checkForNewTracks"
-      :disabled="checkingForNewTracks"
-      aria-label="Check for new tracks"
-      title="Check for new tracks"
-    >
-      ↻
-    </button>
-    <button @click="clearQueue">🚫 Clear</button>
-    <button @click="playQueue">▶ Play</button>
+  <PanelHeader :title="props.queue.name" :description="summary">
+    <template #trailing>
+      <div class="flex flex-none items-center gap-1">
+        <UTooltip text="Check for new tracks">
+          <UButton
+            icon="i-lucide-refresh-cw"
+            color="neutral"
+            variant="ghost"
+            aria-label="Check for new tracks"
+            :loading="checkingForNewTracks"
+            @click="checkForNewTracks"
+          />
+        </UTooltip>
+        <UButton
+          icon="i-lucide-list-x"
+          label="Clear"
+          color="neutral"
+          variant="ghost"
+          @click="clearQueue"
+        />
+        <UButton icon="i-lucide-play" label="Play" @click="playQueue" />
+      </div>
+    </template>
+  </PanelHeader>
+  <div
+    v-if="props.queues && props.queues.length > 1"
+    class="flex flex-wrap gap-1.5 px-3 pb-2"
+  >
+    <UBadge
+      v-for="q in props.queues"
+      :key="q.id"
+      :label="q.name"
+      :color="q.active ? 'primary' : 'neutral'"
+      :variant="q.active ? 'soft' : 'outline'"
+    />
   </div>
   <div class="queue-item" v-if="props.queue.items.length">
-    <ListItem
-      v-for="range in fillerAfter(null)"
-      :key="`filler-${range.start}`"
-      class="compact standby"
+    <template
+      v-for="item in [null, ...props.queue.items]"
+      :key="item?.id ?? 'start'"
     >
-      <span class="track-type" v-text="currentRange === range ? '▶' : '📺'" />
-      <div class="track-info">
-        <strong class="track-name">Standby</strong>
-        {{ formatDuration(range.end - range.start) }}
-      </div>
-    </ListItem>
-    <template v-for="item in props.queue.items" :key="item.id">
       <QueueItemRow
+        v-if="item"
         :item="item"
         :icon="itemTypeIcon(item.type)"
         :actions="queueItemActionsMenuOptions(item)"
@@ -248,27 +300,50 @@ onUnmounted(() => clearInterval(newTracksTimer));
         :seekable-end="seekableEnd"
       />
       <ListItem
-        v-for="range in fillerAfter(item.id)"
+        v-for="range in fillerAfter(item?.id ?? null)"
         :key="`filler-${range.start}`"
         class="compact standby"
+        :class="{ 'text-primary': currentRange === range }"
       >
-        <span class="track-type" v-text="currentRange === range ? '▶' : '📺'" />
-        <div class="track-info">
-          <strong class="track-name">Standby</strong>
-          {{ formatDuration(range.end - range.start) }}
+        <UIcon
+          :name="
+            currentRange === range ? 'i-lucide-audio-lines' : 'i-lucide-tv'
+          "
+          class="track-type size-4"
+          :class="{ 'text-dimmed': currentRange !== range }"
+        />
+        <div class="flex min-w-0 flex-1 items-baseline gap-2 text-sm">
+          <span class="font-medium">Standby</span>
+          <span class="text-xs text-muted tabular-nums">
+            {{ formatDuration(range.end - range.start) }}
+          </span>
         </div>
       </ListItem>
     </template>
-    <hr />
-    <h3>Sources</h3>
+
+    <div class="mt-4 flex items-center gap-2 px-3 pb-1">
+      <h3 class="text-xs font-semibold tracking-wide text-muted uppercase">
+        Sources
+      </h3>
+      <UBadge
+        :label="String(props.queue.playlists.length)"
+        color="neutral"
+        variant="subtle"
+        size="sm"
+      />
+    </div>
     <ListItem
       v-for="playlistReference in props.queue.playlists"
       :key="playlistReference.id"
     >
-      <span class="track-type" v-text="itemTypeIcon(playlistReference.type)" />
-      <div>
+      <UIcon
+        :name="itemTypeIcon(playlistReference.type)"
+        class="track-type size-4 text-muted"
+      />
+      <div class="min-w-0 flex-1">
         <a
           href=""
+          class="block truncate font-medium hover:underline"
           @click.prevent="
             getPlaylist(
               playlistReference.player,
@@ -276,28 +351,39 @@ onUnmounted(() => clearInterval(newTracksTimer));
               playlistReference.id
             )
           "
-        >
-          <strong>{{ playlistReference.name }}</strong></a
-        >
-
-        by
-        {{ playlistReference.account.displayName }}
-
-        <br />
-        <label>
-          <input
-            type="checkbox"
-            v-model="playlistReference.updatesQueue"
-            @change="handlePlaylistUpdatesQueue(playlistReference, $event)"
-          />Updates Queue</label
-        >
+          v-text="playlistReference.name"
+        />
+        <p class="flex items-center gap-1 truncate text-xs text-muted">
+          <UIcon
+            :name="playerIcons[playlistReference.player].icon"
+            class="size-3 flex-none"
+            :class="playerIcons[playlistReference.player].class"
+          />
+          {{ playlistReference.account.displayName }}
+        </p>
       </div>
-      <div class="actions">
+      <USwitch
+        :model-value="playlistReference.updatesQueue"
+        label="Auto-update"
+        size="sm"
+        class="flex-none"
+        @update:model-value="
+          handlePlaylistUpdatesQueue(playlistReference, $event)
+        "
+      />
+      <div class="actions !ml-0">
         <ActionsMenu :options="playlistActionsMenuOptions(playlistReference)" />
       </div>
     </ListItem>
   </div>
-  <div v-else>No items in queue.</div>
+  <UEmpty
+    v-else
+    icon="i-lucide-list-music"
+    title="Queue is empty"
+    description="Add a playlist or tracks from your library."
+    variant="naked"
+    size="sm"
+  />
   <QueueItemDialog
     :item="queueItemDialogItem"
     :on-close="closeQueueItemDialog"
@@ -305,19 +391,6 @@ onUnmounted(() => clearInterval(newTracksTimer));
 </template>
 
 <style scoped>
-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-inline: 0.5rem;
-}
-
-.queue-controls {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
 .queue-item {
   cursor: default;
 }
@@ -328,17 +401,10 @@ header {
   -webkit-user-select: none;
 }
 
-/* Fixed width so swapping the type emoji for ▶ doesn't shift the text. */
+/* Fixed width so swapping the type icon for the playing one doesn't shift
+   the text. */
 .track-type {
   flex: none;
-  width: 1.25em;
-  text-align: center;
-  margin-right: 0.5em;
-}
-
-.track-info {
-  .track-state::before {
-    content: " ";
-  }
+  width: 1.25rem;
 }
 </style>

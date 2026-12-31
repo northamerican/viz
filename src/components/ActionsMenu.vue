@@ -1,42 +1,49 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed } from "vue";
+import type { DropdownMenuItem, ButtonProps } from "@nuxt/ui";
 
+/** Menu entries, in order. An entry without a label is a separator. */
 type Options = Partial<{
   action: () => void;
   label: string;
+  icon: string;
   disabled: boolean;
+  color: DropdownMenuItem["color"];
 }>[];
 
-const props = defineProps<{ options: Options }>();
-const select = ref<HTMLSelectElement>(null);
+const props = withDefaults(
+  defineProps<{
+    options: Options;
+    /** The menu's button. Defaults to a small "…" icon button. */
+    trigger?: ButtonProps;
+  }>(),
+  { trigger: undefined }
+);
 
-const onChange = (event: Event) => {
-  const optionIndex = +(event.target as HTMLInputElement).value;
-  const option = props.options[optionIndex];
-  option.action();
-  // Reset select element value so nothing appears selected
-  select.value.value = null;
-};
+const items = computed<DropdownMenuItem[]>(() =>
+  props.options.map((option) =>
+    option.label
+      ? {
+          label: option.label,
+          icon: option.icon,
+          disabled: option.disabled,
+          color: option.color,
+          onSelect: () => option.action?.(),
+        }
+      : { type: "separator" }
+  )
+);
 </script>
 
 <template>
-  <select value="null" @change="onChange" ref="select">
-    <component
-      v-for="(option, i) in props.options"
-      :key="i"
-      :is="option.label ? 'option' : 'hr'"
-      :disabled="option.disabled"
-      :value="i"
-    >
-      {{ option.label }}
-    </component>
-  </select>
+  <UDropdownMenu :items="items" :content="{ align: 'end' }">
+    <UButton
+      icon="i-lucide-ellipsis"
+      color="neutral"
+      variant="ghost"
+      size="sm"
+      aria-label="Actions"
+      v-bind="props.trigger"
+    />
+  </UDropdownMenu>
 </template>
-
-<style scoped>
-select {
-  width: 28px;
-  font-size: 1rem;
-  margin-left: auto;
-}
-</style>

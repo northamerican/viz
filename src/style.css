@@ -1,90 +1,42 @@
-:root {
-  --primary: #eeeeee;
-  --background: #242424;
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+@import "tailwindcss";
+@import "@nuxt/ui";
 
-  color-scheme: light dark;
-  color: var(--primary);
-  background-color: var(--background);
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-* {
-  box-sizing: border-box;
+@theme {
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Helvetica, Arial, sans-serif;
 }
 
 html {
   overscroll-behavior-y: none;
 }
 
-html,
-body {
-  margin: 0;
-}
-
-body {
-  width: 100vw;
+/* The app fills the viewport exactly; the library columns scroll inside it. */
+body,
+#app {
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
 }
 
-/* The app fills the viewport exactly; the library columns scroll inside it. */
-#app {
-  width: 100vw;
-  height: 100vh;
-  height: 100dvh;
-  padding: 1rem;
-}
-
-a {
-  font-weight: 500;
-  color: #eeeeee;
-  text-decoration: inherit;
-}
-
-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-inline: 0.5rem;
-}
-
-.list-item {
+/* Row actions: zero height and always laid out (only faded), so showing them
+   on hover never resizes the row. Kept visible while their menu is open. */
+.row-item .actions {
+  margin-left: auto;
   display: flex;
   align-items: center;
-  padding: 0.5rem;
-  min-height: 64px;
+  height: 0;
 
-  &.compact {
-    min-height: 40px;
-  }
-
-  /* Zero height and always laid out (just hidden), so showing it on hover
-     never resizes the row; Safari's select is taller than a compact row. */
-  & .actions {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    height: 0;
-    visibility: hidden;
-  }
-
-  &:hover {
-    background: rgba(0, 0, 0, 15%);
-
-    & .actions {
-      visibility: visible;
-    }
+  > * {
+    opacity: 0;
+    transition: opacity 0.15s;
   }
 }
+.row-item:hover .actions > *,
+.row-item .actions > :focus-visible,
+.row-item .actions > [data-state="open"] {
+  opacity: 1;
+}
 
-.clickable {
-  cursor: pointer;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

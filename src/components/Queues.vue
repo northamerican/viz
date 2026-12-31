@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { computed, onMounted } from "vue";
 import { store } from "../store";
 import Queue from "./Queue.vue";
+import PanelHeader from "./PanelHeader.vue";
+
+const activeQueue = computed(() => store.queues.find((queue) => queue.active));
 
 onMounted(async () => {
   await store.updateQueues();
@@ -9,22 +12,16 @@ onMounted(async () => {
 </script>
 
 <template>
-  <header>
-    <h2>Queues</h2>
-  </header>
-
-  <nav v-for="queue in store.queues" :key="queue.id">
-    <h3 :class="['queue-name', { active: queue.active }]">{{ queue.name }}</h3>
-  </nav>
   <div v-for="queue in store.queues" :key="queue.id">
-    <Queue :queue="queue" v-if="queue.active" />
+    <Queue v-if="queue.active" :queue="queue" :queues="store.queues" />
   </div>
+  <template v-if="!activeQueue">
+    <PanelHeader title="Queue" />
+    <UEmpty
+      icon="i-lucide-list-music"
+      title="No active queue"
+      variant="naked"
+      size="sm"
+    />
+  </template>
 </template>
-
-<style scoped>
-.queue-name {
-  &.active {
-    text-decoration: underline;
-  }
-}
-</style>

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import VideoPlayer from "./VideoPlayer.vue";
 import Library from "./Library.vue";
-import { onBeforeUnmount, onMounted } from "vue";
+import Settings from "./Settings.vue";
+import TvState from "./TvState.vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import { vizEventListener } from "../vizEventListener";
 import { useMediaSessionMetadata } from "../composables/useMediaSessionMetadata";
 import { useStreamGuards } from "../composables/useStreamGuards";
@@ -12,6 +14,8 @@ import { onEnsureFiller } from "../store.telefunc";
 useMediaSessionMetadata();
 useStreamGuards();
 useSpaceToPlayPause();
+
+const settingsOpen = ref(false);
 
 onMounted(() => {
   store.updateAppUrl();
@@ -31,27 +35,34 @@ onMounted(() => {
 </script>
 
 <template>
-  <main>
-    <VideoPlayer />
-    <Library />
-  </main>
+  <UApp :tooltip="{ delayDuration: 300 }">
+    <!-- The player takes its natural height; the library gets the rest. -->
+    <main class="flex h-full flex-col gap-3 p-3 sm:gap-4 sm:p-4">
+      <header class="flex flex-none items-center justify-between gap-3 px-1">
+        <div class="flex items-center gap-2.5">
+          <img src="/android-chrome-192x192.png" alt="" class="size-8" />
+          <span class="text-lg font-bold tracking-tight">viz</span>
+          <span class="hidden text-sm text-muted sm:inline">
+            music video box
+          </span>
+        </div>
+        <div class="flex items-center gap-1">
+          <TvState />
+          <UColorModeButton />
+          <UTooltip text="Settings">
+            <UButton
+              icon="i-lucide-settings"
+              color="neutral"
+              variant="ghost"
+              aria-label="Settings"
+              @click="settingsOpen = true"
+            />
+          </UTooltip>
+        </div>
+      </header>
+      <VideoPlayer class="flex-none" />
+      <Library class="min-h-0 flex-1" />
+    </main>
+    <Settings v-model:open="settingsOpen" />
+  </UApp>
 </template>
-
-<style scoped>
-/* The player takes its natural height; the library gets the rest. */
-main {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  gap: 1rem;
-
-  > * {
-    flex: none;
-  }
-
-  > .library {
-    flex: 1;
-    min-height: 0;
-  }
-}
-</style>

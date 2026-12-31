@@ -36,13 +36,22 @@ const thumbnailAspectRatio = computed(
 
 <style scoped>
 iframe {
+  display: block;
   width: 100%;
 }
 .video-thumb {
   cursor: pointer;
 
+  display: block;
+
   img {
+    display: block;
     width: 100%;
+    transition: opacity 0.15s;
+  }
+
+  &:hover img {
+    opacity: 0.85;
   }
 }
 </style>

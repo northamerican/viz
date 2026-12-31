@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { onGetTvState, onToggleTv } from "./TvState.telefunc";
 
 // undefined until the first check answers (button hidden), then on/off, or
@@ -18,6 +18,14 @@ const toggleTv = async () => {
   }
 };
 
+const button = computed(() => {
+  if (tvState.value === null)
+    return { icon: "i-lucide-monitor", tip: "TV state unknown: toggle" };
+  return tvState.value
+    ? { icon: "i-lucide-monitor-check", tip: "TV is on: turn off" }
+    : { icon: "i-lucide-monitor-off", tip: "TV is off: turn on" };
+});
+
 // TODO: handle offline/online events
 const onOffline = () => console.log("isoffline");
 
@@ -34,7 +42,13 @@ onUnmounted(() => window.removeEventListener("offline", onOffline));
 </script>
 
 <template>
-  <button @click="toggleTv" v-if="tvState !== undefined">
-    {{ tvState === null ? "📺" : tvState ? "🌝" : "🌚" }}
-  </button>
+  <UTooltip v-if="tvState !== undefined" :text="button.tip">
+    <UButton
+      :icon="button.icon"
+      :color="tvState ? 'primary' : 'neutral'"
+      variant="ghost"
+      :aria-label="button.tip"
+      @click="toggleTv"
+    />
+  </UTooltip>
 </template>

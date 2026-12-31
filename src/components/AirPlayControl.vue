@@ -35,14 +35,17 @@ onUnmounted(() => {
 <template>
   <!-- v-show, not the hidden attribute: the inline-flex below would beat it. -->
   <span v-show="available" class="airplay-control">
-    <button
-      @click="showPicker"
-      :class="{ active: isAirPlaying }"
-      :title="isAirPlaying ? 'Playing on AirPlay' : 'AirPlay'"
-    >
-      AirPlay
-    </button>
-    <!-- Always laid out (just faded) so the controls row never shifts. -->
+    <UTooltip :text="isAirPlaying ? 'Playing on AirPlay' : 'AirPlay'">
+      <UButton
+        icon="i-lucide-airplay"
+        :color="isAirPlaying ? 'primary' : 'neutral'"
+        :variant="isAirPlaying ? 'soft' : 'ghost'"
+        :label="isAirPlaying ? 'AirPlay' : undefined"
+        aria-label="AirPlay"
+        @click="showPicker"
+      />
+    </UTooltip>
+    <!-- Always laid out (just faded) so the row never shifts. -->
     <span
       class="indicator"
       :class="{ on: isAirPlaying }"
@@ -54,21 +57,16 @@ onUnmounted(() => {
 
 <style scoped>
 .airplay-control {
-  --airplay-on: #0a84ff;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-button.active {
-  color: var(--airplay-on);
 }
 
 .indicator {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--airplay-on);
+  background: var(--ui-primary);
   opacity: 0;
   transition: opacity 0.3s;
 
@@ -82,7 +80,7 @@ button.active {
 @keyframes pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--airplay-on) 55%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--ui-primary) 55%, transparent);
   }
   50% {
     box-shadow: 0 0 0 4px transparent;

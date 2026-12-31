@@ -236,22 +236,30 @@ const endGesture = () => {
       class="seek-bg"
       aria-hidden="true"
     />
-    <span class="track-type" v-text="isCurrent ? '▶' : icon" />
+    <UIcon
+      :name="isCurrent ? 'i-lucide-audio-lines' : icon"
+      class="track-type size-4"
+      :class="isCurrent ? 'text-primary' : 'text-dimmed'"
+    />
     <div class="track-info">
       <div class="track-title">
         <strong
           class="track-name"
+          :class="{ 'text-primary': isCurrent }"
           :title="item.track.name"
           v-text="item.track.name"
         />
         <!-- Loading shows as the moving stripes in .seek-bg instead. -->
         <span v-if="!item.video?.downloading" class="track-state">
-          <span
+          <UTooltip
             v-if="item.video?.error || item.error"
-            :title="item.video?.error || item.error"
-            >❌</span
+            :text="item.video?.error || item.error"
           >
-          <span v-else-if="!item.video?.downloaded">❓</span>
+            <UIcon name="i-lucide-circle-alert" class="size-3.5 text-error" />
+          </UTooltip>
+          <UTooltip v-else-if="!item.video?.downloaded" text="No video yet">
+            <UIcon name="i-lucide-cloud-off" class="size-3.5 text-dimmed" />
+          </UTooltip>
         </span>
       </div>
       <span
@@ -284,7 +292,7 @@ const endGesture = () => {
 
   /* Not in the stream yet (or can't air): dimmed but still readable. */
   &.unplayable {
-    color: color-mix(in srgb, var(--primary) 65%, var(--background));
+    color: var(--ui-text-muted);
   }
 }
 
@@ -293,11 +301,13 @@ const endGesture = () => {
   position: absolute;
   inset: 0;
   z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
   pointer-events: none;
   visibility: hidden;
   background: linear-gradient(
       to right,
-      color-mix(in srgb, var(--primary) 12%, transparent) 0 var(--played),
+      color-mix(in oklab, var(--ui-primary) 16%, transparent) 0 var(--played),
       transparent 0
     )
     no-repeat;
@@ -306,7 +316,7 @@ const endGesture = () => {
      clipped to the unseekable part. One tile is one horizontal period, so
      shifting by a tile width loops seamlessly. */
   &::after {
-    --stripe: color-mix(in srgb, var(--primary) 7%, transparent);
+    --stripe: color-mix(in oklab, var(--ui-text) 7%, transparent);
     --tile: 11px;
     content: "";
     position: absolute;
@@ -346,12 +356,8 @@ const endGesture = () => {
   }
 }
 
-/* Fixed width so swapping the type emoji for ▶ doesn't shift the text. */
 .track-type {
   flex: none;
-  width: 1.25em;
-  text-align: center;
-  margin-right: 0.5em;
 }
 
 /* Name and artists stay on one line each, cut off with an ellipsis. */
@@ -365,6 +371,15 @@ const endGesture = () => {
     align-items: baseline;
   }
 
+  .track-name {
+    font-weight: 500;
+  }
+
+  .track-artists {
+    font-size: var(--text-sm);
+    color: var(--ui-text-muted);
+  }
+
   .track-name,
   .track-artists {
     display: block;
@@ -376,8 +391,10 @@ const endGesture = () => {
   /* Status icon stays visible however long the name is. */
   .track-state {
     flex: none;
+    display: inline-flex;
+    align-self: center;
     &:not(:empty) {
-      margin-left: 0.25em;
+      margin-left: 0.375rem;
     }
   }
 }

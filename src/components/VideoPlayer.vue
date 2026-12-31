@@ -2,7 +2,6 @@
 import { computed } from "vue";
 import { store } from "../store";
 import { aspectRatioWide, m3u8Path } from "../consts";
-import TvState from "./TvState.vue";
 import { usePlayback } from "../composables/usePlayback";
 import AirPlayControl from "./AirPlayControl.vue";
 import Seeker from "./Seeker.vue";
@@ -77,10 +76,15 @@ const currentTimeDisplay = computed(() =>
 </script>
 
 <template>
-  <section class="player">
+  <section
+    class="player flex items-center gap-4 rounded-xl bg-elevated/40 p-3 ring ring-default"
+  >
     <!-- Kept rendered (transparent, not display:none) while casting, so Safari
          keeps treating the video as a rendered element. -->
-    <div class="screen" :class="{ casting: isAirPlaying }">
+    <div
+      class="screen relative rounded-lg ring ring-default"
+      :class="{ casting: isAirPlaying }"
+    >
       <video
         id="video"
         :ref="(el) => (store.videoEl = el as HTMLMediaElement)"
@@ -88,159 +92,145 @@ const currentTimeDisplay = computed(() =>
         @click="playPause"
         playsinline
       />
-    </div>
-    <div class="deck">
-      <div class="now-playing">
-        <template v-if="nowPlaying">
-          <strong class="track-name" v-text="nowPlaying.name" />
-          <span
-            v-if="nowPlaying.artists"
-            class="track-artists"
-            v-text="nowPlaying.artists"
-          />
-        </template>
+      <div
+        v-if="isAirPlaying"
+        class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-xs text-muted"
+      >
+        <UIcon name="i-lucide-airplay" class="size-6 text-primary" />
+        Playing on AirPlay
       </div>
-      <div class="controls">
-        <button
-          @click="previousTrack"
-          :disabled="!store.playout"
-          title="Previous track"
-          aria-label="Previous track"
-        >
-          ⏮
-        </button>
-        <button
-          @click="skipBy(-10)"
-          :disabled="currentVideoTime <= 0"
-          title="Back 10 seconds"
-          aria-label="Back 10 seconds"
-        >
-          ⏪
-        </button>
-        <button @click="playPause">{{ isPlaying ? "⏸" : "▶" }}</button>
-        <button
-          @click="skipBy(10)"
-          :disabled="currentVideoTime >= seekableEnd"
-          title="Forward 10 seconds"
-          aria-label="Forward 10 seconds"
-        >
-          ⏩
-        </button>
-        <button
-          @click="nextTrack"
-          :disabled="nextTrackStart === undefined"
-          title="Next track"
-          aria-label="Next track"
-        >
-          ⏭
-        </button>
-        <small class="time-display time-display--current">{{
+    </div>
+    <div class="deck flex min-w-0 flex-1 flex-col gap-3">
+      <div class="flex min-w-0 items-center gap-3">
+        <div class="min-w-0 flex-1">
+          <template v-if="nowPlaying">
+            <p
+              class="truncate text-base font-semibold"
+              v-text="nowPlaying.name"
+            />
+            <p
+              class="truncate text-sm text-muted"
+              v-text="nowPlaying.artists || 'Filler between videos'"
+            />
+          </template>
+          <template v-else>
+            <p class="truncate text-base font-semibold text-dimmed">
+              Nothing playing
+            </p>
+            <p class="truncate text-sm text-dimmed">
+              Pick a queue and press Play
+            </p>
+          </template>
+        </div>
+        <AirPlayControl />
+      </div>
+      <div class="controls flex items-center gap-1">
+        <UTooltip text="Previous track">
+          <UButton
+            icon="i-lucide-skip-back"
+            color="neutral"
+            variant="ghost"
+            aria-label="Previous track"
+            :disabled="!store.playout"
+            @click="previousTrack"
+          />
+        </UTooltip>
+        <UTooltip text="Back 10 seconds">
+          <UButton
+            icon="i-lucide-rotate-ccw"
+            color="neutral"
+            variant="ghost"
+            aria-label="Back 10 seconds"
+            :disabled="currentVideoTime <= 0"
+            @click="skipBy(-10)"
+          />
+        </UTooltip>
+        <UButton
+          :icon="isPlaying ? 'i-lucide-pause' : 'i-lucide-play'"
+          :aria-label="isPlaying ? 'Pause' : 'Play'"
+          size="lg"
+          class="rounded-full"
+          @click="playPause"
+        />
+        <UTooltip text="Forward 10 seconds">
+          <UButton
+            icon="i-lucide-rotate-cw"
+            color="neutral"
+            variant="ghost"
+            aria-label="Forward 10 seconds"
+            :disabled="currentVideoTime >= seekableEnd"
+            @click="skipBy(10)"
+          />
+        </UTooltip>
+        <UTooltip text="Next track">
+          <UButton
+            icon="i-lucide-skip-forward"
+            color="neutral"
+            variant="ghost"
+            aria-label="Next track"
+            :disabled="nextTrackStart === undefined"
+            @click="nextTrack"
+          />
+        </UTooltip>
+        <span class="time-display ml-2 text-right">{{
           currentTimeDisplay
-        }}</small>
+        }}</span>
         <Seeker
           :value="currentVideoTime"
           :max="totalDuration"
           :seekable-max="seekableEnd"
           @seek="seekTo"
         />
-        <small class="time-display time-display--total">{{
-          totalDuration ? formatDuration(totalDuration) : "-"
-        }}</small>
-        <AirPlayControl />
-        <TvState />
+        <span class="time-display">{{
+          totalDuration ? formatDuration(totalDuration) : "–"
+        }}</span>
       </div>
     </div>
   </section>
 </template>
 
 <style scoped>
-/* The preview screen at the top left, title and controls beside it. */
-.player {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
+/* A fixed size at the display's ratio, whatever the stream or window. */
+.screen {
+  flex: none;
+  width: v-bind(screenWidth);
+  height: v-bind(screenHeightPx);
+  overflow: hidden;
+  background: #000;
 
-  /* A fixed size at the display's ratio, whatever the stream or window. */
-  .screen {
-    flex: none;
-    width: v-bind(screenWidth);
-    height: v-bind(screenHeightPx);
-    overflow: hidden;
-    background: #000;
-
-    /* The receiver's output (frame letterboxed into its ratio), squashed
-       horizontally to the display's ratio. */
-    video {
-      display: block;
-      width: v-bind(receiverWidth);
-      height: 100%;
-      object-fit: contain;
-      transform: scaleX(v-bind(displaySquish));
-      transform-origin: left top;
-    }
-
-    /* Safari can keep drawing the video's last frame after AirPlay connects
-       (seen before the first play), until a new frame renders. Transparency
-       hides that layer, while the element stays rendered (unlike
-       display:none or visibility:hidden). */
-    &.casting video {
-      opacity: 0;
-      pointer-events: none;
-    }
+  /* The receiver's output (frame letterboxed into its ratio), squashed
+     horizontally to the display's ratio. */
+  video {
+    display: block;
+    width: v-bind(receiverWidth);
+    height: 100%;
+    object-fit: contain;
+    transform: scaleX(v-bind(displaySquish));
+    transform-origin: left top;
+    cursor: pointer;
   }
 
-  /* Takes the rest of the row, so a long title is cut with an ellipsis
-     instead of widening it. */
-  .deck {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
+  /* Safari can keep drawing the video's last frame after AirPlay connects
+     (seen before the first play), until a new frame renders. Transparency
+     hides that layer, while the element stays rendered (unlike
+     display:none or visibility:hidden). */
+  &.casting video {
+    opacity: 0;
+    pointer-events: none;
   }
+}
 
-  .now-playing {
-    display: flex;
-    flex-direction: column;
-    padding: 12px 0;
+/* Fixed widths, so the row doesn't shift as the time text changes. */
+.time-display {
+  flex: none;
+  width: 4.5em;
+  font-size: var(--text-xs);
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
 
-    /* As in queue rows: one line each, cut with an ellipsis. */
-    .track-name,
-    .track-artists {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-  }
-
-  /* A fixed width, independent of the window, the video and the title, so
-     nothing in the row moves or resizes. Roomy enough for every button plus
-     the fixed-width seeker; narrower windows clip it rather than squeeze. */
-  .controls {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: flex-start;
-    width: 920px;
-    height: 24px;
-    gap: 10px;
-
-    /* Never shrunk by the buttons around it. */
-    :deep(.seeker) {
-      flex: none;
-      width: 400px;
-    }
-
-    .time-display {
-      display: block;
-      width: 5em;
-      font-variant-numeric: tabular-nums;
-    }
-    .time-display--current {
-      text-align: right;
-    }
-    .time-display--total {
-      text-align: left;
-    }
-  }
+.controls :deep(.seeker) {
+  flex: 1;
+  min-width: 8rem;
 }
 </style>
