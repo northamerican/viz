@@ -149,8 +149,6 @@ const currentTimeDisplay = computed(() =>
           <UButton
             :icon="isPlaying ? 'i-lucide-pause' : 'i-lucide-play'"
             :aria-label="isPlaying ? 'Pause' : 'Play'"
-            color="neutral"
-            variant="outline"
             @click="playPause"
           />
           <UTooltip text="Forward 10 seconds">
