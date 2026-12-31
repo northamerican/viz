@@ -40,8 +40,7 @@ onMounted(() => {
     <main class="flex h-full flex-col gap-3 p-3 sm:gap-4 sm:p-4">
       <header class="flex flex-none items-center justify-between gap-3 px-1">
         <div class="flex items-center gap-2.5">
-          <img src="/android-chrome-192x192.png" alt="" class="size-8" />
-          <span class="text-lg font-bold tracking-tight">viz</span>
+          <img src="/android-chrome-192x192.png" alt="viz" class="size-8" />
           <span class="hidden text-sm text-muted sm:inline">
             music video box
           </span>
