@@ -3,12 +3,16 @@ import { SettingsDb } from "../server/db/SettingsDb";
 import { spotifyAppTrack } from "../server/players/spotifyApp";
 import { onAddItemsToQueue } from "./Playlist.telefunc";
 
-type AddLinkResult = { name: string } | { error: string };
+type AddLinkResult = { name: string; itemId: string } | { error: string };
 
-/** Add a pasted YouTube video or Spotify track link to the end of a queue. */
+/**
+ * Add a pasted YouTube video or Spotify track link to the end of a queue.
+ * guestToken: from the guest page, so that guest can remove it later.
+ */
 export async function onAddLinkToQueue(
   queueId: string | undefined,
-  text: string
+  text: string,
+  guestToken?: string
 ): Promise<AddLinkResult> {
   const link = parseMediaLink(String(text ?? ""));
   if (!link) return { error: "Not a YouTube or Spotify track link" };
@@ -26,8 +30,12 @@ export async function onAddLinkToQueue(
       if (!track) return { error: "Track not found" };
       meta = track;
     }
-    await onAddItemsToQueue(queueId, [linkQueueItem(link, meta, Date.now())]);
-    return { name: meta.name };
+    const item = linkQueueItem(link, meta, Date.now());
+    if (typeof guestToken === "string" && guestToken) item.addedBy = guestToken;
+    const added = await onAddItemsToQueue(queueId, [item]);
+    // Interstitials may be woven in around it; the track is the one added.
+    const { id: itemId } = added.find(({ type }) => type === "track");
+    return { name: meta.name, itemId };
   } catch (error) {
     console.error(`Adding ${text} failed:`, error);
     return { error: "Couldn't add that link, try again" };

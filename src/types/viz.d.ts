@@ -174,6 +174,8 @@ declare module "Viz" {
     playlistId: string;
     type: ItemType;
     accountId: string;
+    /** Guest token of the guest page that added it. Never sent to pages. */
+    addedBy?: string;
   };
   export type NewQueueItem = Omit<QueueItem, "id">;
 

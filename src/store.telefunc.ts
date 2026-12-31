@@ -15,7 +15,15 @@ export async function onGetSettings() {
 }
 
 export async function onGetQueuesWithVideos() {
-  return QueuesDb.queuesWithVideos;
+  // Guest tokens let their owner remove songs, so they stay on the server.
+  return QueuesDb.queuesWithVideos.map((queue) => ({
+    ...queue,
+    items: queue.items.map((item) => {
+      const shared = { ...item };
+      delete shared.addedBy;
+      return shared;
+    }),
+  }));
 }
 
 export async function onGetAccountsAsArray() {

@@ -12,9 +12,9 @@ export async function onAddItemsToQueue(
   queueId: string = QueuesDb.activeQueue.id,
   queueItems: NewQueueItem[]
 ) {
-  await serialized(async () => {
+  const added = await serialized(async () => {
     const queue = QueuesDb.getQueue(queueId);
-    await QueuesDb.addItems(
+    return QueuesDb.addItems(
       queueId,
       await withInterstitials(queue, queueItems)
     );
@@ -23,6 +23,7 @@ export async function onAddItemsToQueue(
   // download even when the host page (which also kicks this) isn't open.
   // Does nothing if "download queue items" is off or a run is going.
   downloadQueue();
+  return added;
 }
 
 export async function onAddPlaylistToQueue(

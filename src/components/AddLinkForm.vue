@@ -5,12 +5,17 @@ import { onSearchVideos } from "./VideoSearch.telefunc";
 import { parseMediaLink } from "../mediaLink";
 import { formatDuration } from "../helpers";
 import type { VideoResult } from "../videoSearch";
+import { guestToken } from "../guestToken";
 
 // Search YouTube, or paste a YouTube video or Spotify track link, and add it
 // to a queue (the active one if no queueId). Used in the host's popover and
-// the guest page.
-const props = defineProps<{ queueId?: string; autofocus?: boolean }>();
-const emit = defineEmits<{ added: [] }>();
+// the guest page (guest: adds as this guest, so they can remove it later).
+const props = defineProps<{
+  queueId?: string;
+  autofocus?: boolean;
+  guest?: boolean;
+}>();
+const emit = defineEmits<{ added: [itemId: string] }>();
 const toast = useToast();
 const text = ref("");
 const busy = ref(false);
@@ -36,7 +41,11 @@ const addLink = async (link: string, id: string | null = null) => {
   busy.value = true;
   addingId.value = id;
   try {
-    const result = await onAddLinkToQueue(props.queueId, link);
+    const result = await onAddLinkToQueue(
+      props.queueId,
+      link,
+      props.guest ? guestToken() : undefined
+    );
     if ("name" in result) {
       toast.add({
         title: "Added to queue",
@@ -44,7 +53,7 @@ const addLink = async (link: string, id: string | null = null) => {
         icon: "i-lucide-list-plus",
       });
       text.value = "";
-      emit("added");
+      emit("added", result.itemId);
     } else {
       failToast(result.error);
     }

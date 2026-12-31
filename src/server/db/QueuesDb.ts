@@ -159,13 +159,10 @@ export const QueuesDb = {
     this.addItems(queueId, [props]);
   },
   async addItems(queueId: string, items: NewQueueItem[]) {
-    this.getQueue(queueId).items.push(
-      ...items.map((props) => ({
-        ...props,
-        id: uuidv4(),
-      }))
-    );
+    const added = items.map((props) => ({ ...props, id: uuidv4() }));
+    this.getQueue(queueId).items.push(...added);
     await queuesDb.write();
+    return added;
   },
 
   async editItem(queueItemId: string, props: Partial<QueueItem>) {
