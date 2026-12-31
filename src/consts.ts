@@ -3,6 +3,8 @@ import type { WidescreenFit } from "./types/VizStore";
 export const m3u8Path = "/m3u8";
 export const hlsPath = "/hls";
 export const eventsPath = "/events";
+/** Beacon target for the host page's last ("gone") playhead report. */
+export const playheadPath = "/playhead";
 export const tokenPath = (playerId = "") => `/token/${playerId}`;
 
 export const serverEventNames = [

@@ -1,6 +1,8 @@
 import { onScopeDispose, watch } from "vue";
 import { store } from "../store";
 import { onReportPlayhead } from "../Playhead.telefunc";
+import { playheadReportFrom } from "../playhead";
+import { playheadPath } from "../consts";
 
 const reportIntervalMs = 5000;
 const reportEvents = ["play", "pause", "seeked"];
@@ -11,19 +13,20 @@ const reportEvents = ["play", "pause", "seeked"];
  * Call once (App.vue).
  */
 export function useReportPlayhead() {
-  const report = (gone = false) => {
+  const tabId = crypto.randomUUID();
+  const reportNow = (gone = false) => {
     const el = store.videoEl;
-    const sessionId = store.playout?.sessionId;
-    if (!el || !sessionId) return;
-    onReportPlayhead({
-      sessionId,
-      time: el.currentTime,
-      paused: el.paused,
-      gone,
-    }).catch(() => {});
+    return el && playheadReportFrom(el, store.playout?.sessionId, tabId, gone);
   };
-  const onEvent = () => report();
-  const onPageHide = () => report(true);
+  const onEvent = () => {
+    const report = reportNow();
+    if (report) onReportPlayhead(report).catch(() => {});
+  };
+  // The page is unloading: a beacon is delivered even after it's gone.
+  const onPageHide = () => {
+    const report = reportNow(true);
+    if (report) navigator.sendBeacon(playheadPath, JSON.stringify(report));
+  };
 
   watch(
     () => store.videoEl,
@@ -33,7 +36,7 @@ export function useReportPlayhead() {
         el?.addEventListener(type, onEvent);
       });
     },
-    { immediate: true }
+    { immediate: true },
   );
   const interval = setInterval(onEvent, reportIntervalMs);
   window.addEventListener("pagehide", onPageHide);
@@ -42,7 +45,7 @@ export function useReportPlayhead() {
     clearInterval(interval);
     window.removeEventListener("pagehide", onPageHide);
     reportEvents.forEach((type) =>
-      store.videoEl?.removeEventListener(type, onEvent)
+      store.videoEl?.removeEventListener(type, onEvent),
     );
   });
 }

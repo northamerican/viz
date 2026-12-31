@@ -8,7 +8,14 @@ import {
   oauthUrl,
   hlsDir,
 } from "./consts";
-import { eventsPath, hlsPath, m3u8Path, serverEventNames } from "../consts";
+import {
+  eventsPath,
+  hlsPath,
+  m3u8Path,
+  playheadPath,
+  serverEventNames,
+} from "../consts";
+import { setHostPlayhead } from "./hostPlayhead";
 import { VideosDb } from "./db/VideosDb";
 import { HttpStatusCode } from "axios";
 import "./vizEventEmitter";
@@ -25,8 +32,8 @@ if (process.argv.includes("--requests")) {
     if (req.path === m3u8Path || req.path.startsWith(hlsPath)) {
       console.log(
         `[request] ${req.ip} ${req.method} ${req.originalUrl} "${req.get(
-          "user-agent"
-        )}"`
+          "user-agent",
+        )}"`,
       );
     }
     next();
@@ -41,6 +48,16 @@ app.all("/_telefunc", async (req, res) => {
     .status(httpResponse.statusCode)
     .type(httpResponse.contentType)
     .send(httpResponse.body);
+});
+
+// sendBeacon survives the page unloading; a telefunc fetch may be cancelled.
+app.post(playheadPath, (req, res) => {
+  try {
+    setHostPlayhead(JSON.parse(req.body));
+  } catch {
+    // Not JSON: ignore.
+  }
+  res.sendStatus(HttpStatusCode.NoContent);
 });
 
 app.get(m3u8Path, compression({ filter: () => true }), async (_, res) => {
@@ -74,7 +91,7 @@ app.get(eventsPath, async (req, res) => {
   // leaves listeners behind that write to a closed response forever.
   req.on("close", () => {
     listeners.forEach(([eventName, listener]) =>
-      vizEventEmitter.off(eventName, listener)
+      vizEventEmitter.off(eventName, listener),
     );
     res.end();
   });
@@ -93,5 +110,5 @@ if (process.env.NODE_ENV === "production") {
 }
 
 app.listen(port, listenHost, () =>
-  console.log(`viz: open ${oauthUrl} · stream/AirPlay at ${appUrl}`)
+  console.log(`viz: open ${oauthUrl} · stream/AirPlay at ${appUrl}`),
 );

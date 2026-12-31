@@ -1,5 +1,7 @@
 /** What the host page (the one driving AirPlay) says it's playing. */
 export type PlayheadReport = {
+  /** Which host tab sent it (several can be open). */
+  tabId: string;
   sessionId: string;
   /** Stream time (s). */
   time: number;
@@ -27,7 +29,7 @@ export const hostReportMaxAgeMs = 300000;
 
 const elapsedMs = (
   { ageMs, receivedAt }: { ageMs: number; receivedAt: number },
-  now: number
+  now: number,
 ) => ageMs + (now - receivedAt);
 
 /**
@@ -38,7 +40,7 @@ export function resolveStreamTime(
   sessionId: string | null,
   host: ReceivedPlayhead | null,
   clock: ReceivedClock | null,
-  now: number
+  now: number,
 ): number | null {
   if (!sessionId) return null;
 
@@ -57,3 +59,41 @@ export function resolveStreamTime(
 /** The host page is opened on the machine running the server. */
 export const isHostHostname = (hostname: string) =>
   ["127.0.0.1", "localhost", "::1", "[::1]"].includes(hostname);
+
+export function isPlayheadReport(r: unknown): r is PlayheadReport {
+  const report = r as PlayheadReport;
+  return (
+    typeof report?.tabId === "string" &&
+    typeof report.sessionId === "string" &&
+    Number.isFinite(report.time) &&
+    report.time >= 0 &&
+    typeof report.paused === "boolean" &&
+    typeof report.gone === "boolean"
+  );
+}
+
+/**
+ * Whether the server should replace the report it holds. Another host tab
+ * (an idle one, or one closing) can't override a tab that's playing.
+ */
+export function acceptsReport(
+  current: ServedPlayhead | null,
+  incoming: PlayheadReport,
+) {
+  if (!current || current.tabId === incoming.tabId) return true;
+  const currentPlaying =
+    !current.gone && !current.paused && current.ageMs < hostReportMaxAgeMs;
+  if (!currentPlaying) return true;
+  return !incoming.gone && !incoming.paused;
+}
+
+/** The report for a player, or null before it has loaded (position reads 0). */
+export function playheadReportFrom(
+  el: { currentTime: number; paused: boolean; readyState: number },
+  sessionId: string | undefined,
+  tabId: string,
+  gone: boolean,
+): PlayheadReport | null {
+  if (!sessionId || el.readyState === 0) return null;
+  return { tabId, sessionId, time: el.currentTime, paused: el.paused, gone };
+}
