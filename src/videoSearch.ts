@@ -42,7 +42,7 @@ export function parseSearchResults(
       title: typeof e.title === "string" ? e.title : "",
       channel: String(e.channel ?? e.uploader ?? ""),
       duration: e.duration,
-      thumbnail: `https://i.ytimg.com/vi/${e.id}/mqdefault.jpg`
+      thumbnail: `https://i.ytimg.com/vi/${e.id}/mqdefault.jpg`,
     });
     if (results.length >= limit) break;
   }
