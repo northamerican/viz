@@ -86,6 +86,20 @@ const onInput = (e: Event) => {
     0 0 0 2px var(--ui-bg),
     0 0 0 4px var(--ui-primary);
 }
+/* Touch screens: a thicker track and a thumb big enough for a finger. */
+@media (pointer: coarse) {
+  .seeker {
+    height: 8px;
+  }
+  .seeker::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+  }
+  .seeker::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+  }
+}
 .seeker:disabled::-webkit-slider-thumb {
   visibility: hidden;
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import Accounts from "./Accounts.vue";
 import Playlist from "./Playlist.vue";
 import Playlists from "./Playlists.vue";
@@ -14,15 +14,39 @@ const libraryView = computed(() =>
       ? "playlists"
       : "account"
 );
+
+// Narrow screens show one panel at a time, at full height, picked by tabs.
+// The pick survives reloads.
+const tabStorageKey = "viz.libraryTab";
+const tab = ref(localStorage.getItem(tabStorageKey) ?? "queue");
+watch(tab, (value) => localStorage.setItem(tabStorageKey, value));
+const activeQueue = computed(() => store.queues.find((queue) => queue.active));
+const tabs = computed(() => [
+  { label: "Library", value: "library", icon: "i-lucide-library-big" },
+  {
+    label: "Queue",
+    value: "queue",
+    icon: "i-lucide-list-music",
+    badge: activeQueue.value?.items.length || undefined,
+  },
+]);
 </script>
 
 <template>
   <section
-    class="library grid grid-cols-1 grid-rows-2 gap-3 sm:gap-4 md:grid-cols-2 md:grid-rows-1"
+    class="library grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] gap-3 sm:gap-4 md:grid-cols-2 md:grid-rows-1"
   >
+    <UTabs
+      v-model="tab"
+      :items="tabs"
+      :content="false"
+      size="lg"
+      class="md:hidden"
+      :ui="{ trigger: 'flex-1 justify-center' }"
+    />
     <!-- Each panel is stretched to the library's height and scrolls on its
          own; panel headers stick to the top. -->
-    <div class="panel">
+    <div class="panel" :class="{ 'max-md:hidden': tab !== 'library' }">
       <Accounts v-show="libraryView === 'account'" />
       <Playlists
         v-show="libraryView === 'playlists'"
@@ -33,7 +57,7 @@ const libraryView = computed(() =>
         :playlist="store.view.playlist"
       />
     </div>
-    <div class="panel">
+    <div class="panel" :class="{ 'max-md:hidden': tab !== 'queue' }">
       <Queues />
     </div>
   </section>

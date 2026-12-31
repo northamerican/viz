@@ -56,8 +56,7 @@ const noTv = computed(() => isRemote && !tvAvailable.value);
 // by receiver/display (see processVideo), so: fit the frame into a box at the
 // receiver's ratio, as the receiver does, then squash that box to the
 // display's ratio, as the display does. Before settings load, no correction.
-const screenHeight = 135;
-const screenHeightPx = `${screenHeight}px`;
+// Heights are set in CSS (smaller on phones); widths scale from them.
 const receiverAspectRatio = computed(
   () => store.settings.receiverAspectRatio || aspectRatioWide
 );
@@ -65,14 +64,21 @@ const displayAspectRatio = computed(
   () => store.settings.displayAspectRatio || receiverAspectRatio.value
 );
 const screenWidth = computed(
-  () => `${screenHeight * displayAspectRatio.value}px`
+  () => `calc(var(--screen-h) * ${displayAspectRatio.value})`
 );
 const receiverWidth = computed(
-  () => `${screenHeight * receiverAspectRatio.value}px`
+  () => `calc(var(--screen-h) * ${receiverAspectRatio.value})`
 );
 const displaySquish = computed(
   () => displayAspectRatio.value / receiverAspectRatio.value
 );
+
+// Phones get big, evenly stretched transport buttons; wider screens the
+// compact group.
+const transportUi = {
+  base: "max-sm:flex-1 max-sm:justify-center max-sm:py-3.5",
+  leadingIcon: "max-sm:size-6",
+};
 
 const currentTimeDisplay = computed(() =>
   formatDuration(currentVideoTime.value)
@@ -134,7 +140,7 @@ const currentTimeDisplay = computed(() =>
       </template>
     </div>
     <div class="deck flex min-w-64 flex-1 flex-col gap-3">
-      <div class="flex min-w-0 items-center gap-3">
+      <div class="now-playing flex min-w-0 items-center gap-3">
         <div class="min-w-0 flex-1">
           <template v-if="nowPlaying">
             <p
@@ -160,18 +166,21 @@ const currentTimeDisplay = computed(() =>
           v-else
           icon="i-lucide-tv"
           :label="noTv ? 'TV not playing' : 'Remote'"
+          :aria-label="noTv ? 'TV not playing' : 'Remote'"
           color="neutral"
           variant="subtle"
           class="flex-none"
+          :ui="{ label: noTv ? '' : 'max-sm:hidden' }"
         />
       </div>
       <div class="controls flex flex-wrap items-center gap-1">
-        <UFieldGroup>
+        <UFieldGroup class="transport">
           <UTooltip text="Previous track">
             <UButton
               icon="i-lucide-skip-back"
               color="neutral"
               variant="outline"
+              :ui="transportUi"
               aria-label="Previous track"
               :disabled="!store.playout || noTv"
               @click="previousTrack"
@@ -182,6 +191,7 @@ const currentTimeDisplay = computed(() =>
               icon="i-lucide-rotate-ccw"
               color="neutral"
               variant="outline"
+              :ui="transportUi"
               aria-label="Back 10 seconds"
               :disabled="currentVideoTime <= 0 || noTv"
               @click="skipBy(-10)"
@@ -190,6 +200,7 @@ const currentTimeDisplay = computed(() =>
           <UButton
             :icon="isPlaying ? 'i-lucide-pause' : 'i-lucide-play'"
             :aria-label="isPlaying ? 'Pause' : 'Play'"
+            :ui="transportUi"
             :disabled="noTv"
             @click="playPause"
           />
@@ -198,6 +209,7 @@ const currentTimeDisplay = computed(() =>
               icon="i-lucide-rotate-cw"
               color="neutral"
               variant="outline"
+              :ui="transportUi"
               aria-label="Forward 10 seconds"
               :disabled="currentVideoTime >= seekableEnd || noTv"
               @click="skipBy(10)"
@@ -208,6 +220,7 @@ const currentTimeDisplay = computed(() =>
               icon="i-lucide-skip-forward"
               color="neutral"
               variant="outline"
+              :ui="transportUi"
               aria-label="Next track"
               :disabled="nextTrackStart === undefined || noTv"
               @click="nextTrack"
@@ -232,11 +245,15 @@ const currentTimeDisplay = computed(() =>
 </template>
 
 <style scoped>
+.player {
+  --screen-h: 135px;
+}
+
 /* A fixed size at the display's ratio, whatever the stream or window. */
 .screen {
   flex: none;
   width: v-bind(screenWidth);
-  height: v-bind(screenHeightPx);
+  height: var(--screen-h);
   overflow: hidden;
   background: #000;
 
@@ -281,5 +298,37 @@ const currentTimeDisplay = computed(() =>
 .controls :deep(.seeker) {
   flex: 1;
   min-width: 8rem;
+}
+
+/* Phones: a small thumbnail beside the title, then the transport buttons
+   across the full width, then the seek bar with the times either side. */
+@media (max-width: 639px) {
+  .player {
+    --screen-h: 64px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .deck {
+    display: contents;
+  }
+  .now-playing {
+    grid-column: 2;
+  }
+  .controls {
+    grid-column: 1 / -1;
+    row-gap: 0.75rem;
+  }
+  .transport {
+    flex-basis: 100%;
+  }
+  .time-display {
+    width: auto;
+    min-width: 3.5em;
+  }
+  .time-display:first-of-type {
+    margin-left: 0;
+    text-align: left;
+  }
 }
 </style>

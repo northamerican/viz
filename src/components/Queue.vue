@@ -269,8 +269,10 @@ onUnmounted(() => clearInterval(newTracksTimer));
         <UButton
           icon="i-lucide-list-x"
           label="Clear"
+          aria-label="Clear"
           color="neutral"
           variant="ghost"
+          :ui="{ label: 'max-sm:hidden' }"
           @click="clearQueue"
         />
         <UButton icon="i-lucide-play" label="Play" @click="playQueue" />
