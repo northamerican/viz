@@ -60,6 +60,8 @@ const addLink = async (link: string, id: string | null = null) => {
 const search = async (words: string) => {
   const request = ++searchRequest;
   searching.value = true;
+  // A failed search mustn't leave the previous search's results to tap.
+  results.value = null;
   try {
     const result = await onSearchVideos(words);
     if (request !== searchRequest) return;
@@ -76,7 +78,11 @@ const submit = () => {
   const value = text.value.trim();
   if (!value || busy.value) return;
   if (parseMediaLink(value)) addLink(value);
-  else search(value);
+  else {
+    // Drop the phone keyboard so it doesn't cover the results.
+    (document.activeElement as HTMLElement | null)?.blur();
+    search(value);
+  }
 };
 </script>
 
@@ -90,11 +96,12 @@ const submit = () => {
         icon="i-lucide-search"
         enterkeyhint="search"
         :autofocus="props.autofocus"
+        :loading="searching"
       />
       <UButton
         type="submit"
         :label="parseMediaLink(text) ? 'Add' : 'Search'"
-        :loading="searching || (busy && !addingId)"
+        :loading="busy && !addingId"
       />
     </form>
 
