@@ -15,6 +15,8 @@ export default defineConfig({
     // No vue-router here: links render as plain anchors.
     ui({
       router: false,
+      // Always dark: no color-mode switching, the pages carry class="dark".
+      colorMode: false,
       ui: {
         colors: { primary: "amber", neutral: "zinc" },
         button: { slots: { base: "cursor-pointer" } },

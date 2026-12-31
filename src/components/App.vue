@@ -52,7 +52,6 @@ onMounted(() => {
         </div>
         <div class="flex items-center gap-1">
           <TvState />
-          <UColorModeButton />
           <UTooltip text="Settings">
             <UButton
               icon="i-lucide-settings"

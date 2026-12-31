@@ -76,7 +76,6 @@ onMounted(() => {
       <main class="mx-auto flex max-w-lg flex-col gap-4 p-4">
         <header class="flex items-center justify-between px-1">
           <img src="/android-chrome-192x192.png" alt="viz" class="size-8" />
-          <UColorModeButton />
         </header>
 
         <section
