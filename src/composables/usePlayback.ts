@@ -1,5 +1,6 @@
 import { ref, computed, watch, onScopeDispose } from "vue";
 import { store } from "../store";
+import { isHostHostname, resolveStreamTime } from "../playhead";
 
 const timeEvents = ["loadeddata", "timeupdate", "durationchange", "progress"];
 
@@ -7,6 +8,24 @@ export function usePlayback() {
   const currentVideoTime = ref(0);
   const seekableEnd = ref(0);
   const isPlaying = ref(false);
+  // Other pages show what's on the TV: the host's playhead (or the channel
+  // clock), not their own player, which joins at the live edge (or sits at 0
+  // on iOS until played).
+  const isHost = isHostHostname(location.hostname);
+  const now = ref(Date.now());
+  const nowTimer = isHost
+    ? undefined
+    : setInterval(() => (now.value = Date.now()), 1000);
+  const positionTime = computed(() =>
+    isHost
+      ? currentVideoTime.value
+      : (resolveStreamTime(
+          store.playout?.sessionId ?? null,
+          store.hostPlayhead,
+          store.clock,
+          now.value
+        ) ?? currentVideoTime.value)
+  );
 
   const handlePause = () => {
     isPlaying.value = false;
@@ -106,7 +125,7 @@ export function usePlayback() {
   const currentRange = computed(() =>
     store.playout?.ranges.find(
       ({ start, end }) =>
-        currentVideoTime.value >= start && currentVideoTime.value < end
+        positionTime.value >= start && positionTime.value < end
     )
   );
 
@@ -191,11 +210,13 @@ export function usePlayback() {
   // The video element outlives the components using this; stop updating
   // their state once they unmount.
   onScopeDispose(() => {
+    clearInterval(nowTimer);
     if (store.videoEl) cleanupListeners(store.videoEl);
   });
 
   return {
     currentVideoTime,
+    positionTime,
     isPlaying,
     activeQueue,
     totalDuration,

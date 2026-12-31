@@ -32,13 +32,13 @@ import { formatDuration } from "../helpers";
 import { usePlayback } from "../composables/usePlayback";
 import { PlayerId } from "../types/VizPlayer";
 
-const { currentQueueItem, currentRange, currentVideoTime, seekableEnd } =
+const { currentQueueItem, currentRange, positionTime, seekableEnd } =
   usePlayback();
 const props = defineProps<{ queue: Queue; queues?: Queue[] }>();
 const queueItemDialogItem = ref<QueueItem>(null);
 // A getter, not the value: reading the playhead here would re-render the
 // whole queue on every timeupdate; only the playing row should.
-const getCurrentTime = () => currentVideoTime.value;
+const getCurrentTime = () => positionTime.value;
 
 // TODO separate queue items, sources
 

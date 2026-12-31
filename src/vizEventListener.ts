@@ -12,6 +12,7 @@ const serverEventMap: ServerEventMap = {
   "queues:write": "updateQueues",
   "videos:write": "updateQueues",
   "playout:write": "updatePlayout",
+  "playhead:write": "updatePlayhead",
 };
 
 // Listen for server events, call store method. A new connection per call:

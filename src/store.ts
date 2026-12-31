@@ -6,6 +6,7 @@ import {
   onGetQueuesWithVideos,
   onGetSettings,
 } from "./store.telefunc";
+import { onGetPlayhead } from "./Playhead.telefunc";
 import { VizStore } from "./types/VizStore";
 
 export const store: VizStore = reactive({
@@ -14,6 +15,8 @@ export const store: VizStore = reactive({
   accounts: [],
   queues: [],
   playout: null,
+  clock: null,
+  hostPlayhead: null,
   view: {
     // Library
     account: null,
@@ -44,6 +47,12 @@ export const store: VizStore = reactive({
     this.queues = await onGetQueuesWithVideos();
   },
   async updatePlayout() {
-    this.playout = await onGetPlayout();
+    const { clock, ...playout } = await onGetPlayout();
+    this.playout = playout;
+    this.clock = clock && { ...clock, receivedAt: Date.now() };
+  },
+  async updatePlayhead() {
+    const playhead = await onGetPlayhead();
+    this.hostPlayhead = playhead && { ...playhead, receivedAt: Date.now() };
   },
 });

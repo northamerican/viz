@@ -6,7 +6,7 @@ import { usePlayback } from "../composables/usePlayback";
 import AirPlayControl from "./AirPlayControl.vue";
 import Seeker from "./Seeker.vue";
 import { useAirPlayState } from "../composables/useAirPlayState";
-import { formatDuration, trackArtistsJoin } from "../helpers";
+import { formatDuration, nowPlayingText } from "../helpers";
 const {
   currentVideoTime,
   isPlaying,
@@ -24,14 +24,9 @@ const { isAirPlaying } = useAirPlayState();
 
 // Shown beside the video like a queue row: name over artists, and filler as
 // "Standby" with no artists line.
-const nowPlaying = computed(() => {
-  const track = currentQueueItem.value?.track;
-  if (track)
-    return { name: track.name, artists: trackArtistsJoin(track.artists) };
-  if (currentRange.value?.type === "filler")
-    return { name: "Standby", artists: "" };
-  return null;
-});
+const nowPlaying = computed(() =>
+  nowPlayingText(currentQueueItem.value?.track, currentRange.value?.type)
+);
 // import "../hlsjs.ts";
 
 // AirPlay receivers fetch this URL themselves, so it must point at the LAN
@@ -110,7 +105,7 @@ const currentTimeDisplay = computed(() =>
             />
             <p
               class="truncate text-sm text-muted"
-              v-text="nowPlaying.artists || 'Filler between videos'"
+              v-text="nowPlaying.artists"
             />
           </template>
           <template v-else>

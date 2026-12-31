@@ -6,6 +6,7 @@ import type {
   Queue,
   QueueWithVideos,
 } from "Viz";
+import type { ReceivedClock, ReceivedPlayhead } from "../playhead";
 import { SourceId } from "./VizSource";
 
 export type ReceiverAspectRatios = number;
@@ -30,6 +31,10 @@ export type VizStoreData = {
   queues: QueueWithVideos[];
   /** The published stream timeline (what is actually in /m3u8). */
   playout: PlayoutSummary | null;
+  /** Channel clock from the last playout fetch (fallback "now" for non-host pages). */
+  clock: ReceivedClock | null;
+  /** What the host page (driving AirPlay) last reported. */
+  hostPlayhead: ReceivedPlayhead | null;
   view: {
     account: Account;
     playlists: Playlists;
@@ -45,6 +50,7 @@ export type VizStoreMethods = {
   updateAccounts: () => Promise<void>;
   updateQueues: () => Promise<void>;
   updatePlayout: () => Promise<void>;
+  updatePlayhead: () => Promise<void>;
 };
 
 export type VizStore = VizStoreData & VizStoreMethods;

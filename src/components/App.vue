@@ -24,6 +24,7 @@ const settingsOpen = ref(false);
 onMounted(() => {
   store.updateAppUrl();
   store.updatePlayout();
+  if (!isHost) store.updatePlayhead();
   // Loaded here, not in the Settings modal: the queue reads these settings
   // (e.g. downloadQueueItems) whether or not the modal has ever been opened.
   store.updateSettings();
