@@ -1,0 +1,70 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mediaLinkUrl, parseMediaLink } from "./mediaLink";
+
+const yt = (id: string) => ({ player: "youtube", id });
+const sp = (id: string) => ({ player: "spotify", id });
+const V = "dQw4w9WgXcQ";
+const T = "4uLU6hMCjMI75M1A2tKUQC";
+
+test("youtube watch links, with extra params", () => {
+  for (const url of [
+    `https://www.youtube.com/watch?v=${V}`,
+    `https://youtube.com/watch?v=${V}&list=PL123&t=30`,
+    `http://m.youtube.com/watch?feature=share&v=${V}`,
+    `https://music.youtube.com/watch?v=${V}&si=abc`,
+    `www.youtube.com/watch?v=${V}`,
+  ])
+    assert.deepEqual(parseMediaLink(url), yt(V), url);
+});
+
+test("youtube short forms", () => {
+  for (const url of [
+    `https://youtu.be/${V}`,
+    `https://youtu.be/${V}?si=xyz&t=5`,
+    `https://www.youtube.com/shorts/${V}`,
+    `https://www.youtube.com/embed/${V}`,
+    `https://www.youtube.com/live/${V}`,
+  ])
+    assert.deepEqual(parseMediaLink(url), yt(V), url);
+});
+
+test("spotify track links", () => {
+  for (const url of [
+    `https://open.spotify.com/track/${T}`,
+    `https://open.spotify.com/intl-de/track/${T}?si=abc`,
+    `spotify:track:${T}`,
+  ])
+    assert.deepEqual(parseMediaLink(url), sp(T), url);
+});
+
+test("trims surrounding whitespace", () => {
+  assert.deepEqual(parseMediaLink(`  https://youtu.be/${V}\n`), yt(V));
+});
+
+test("rejects links that aren't a single video or track", () => {
+  for (const text of [
+    `https://open.spotify.com/album/${T}`,
+    `https://open.spotify.com/playlist/${T}`,
+    `spotify:artist:${T}`,
+    "https://www.youtube.com/playlist?list=PL123",
+    "https://www.youtube.com/@somechannel",
+    "https://www.youtube.com/watch?v=short",
+    `https://vimeo.com/${V}`,
+    `https://evil.com/watch?v=${V}`,
+    "hello",
+    "",
+  ])
+    assert.equal(parseMediaLink(text), null, text);
+});
+
+test("canonical urls", () => {
+  assert.equal(
+    mediaLinkUrl({ player: "youtube", id: V }),
+    `https://www.youtube.com/watch?v=${V}`,
+  );
+  assert.equal(
+    mediaLinkUrl({ player: "spotify", id: T }),
+    `https://open.spotify.com/track/${T}`,
+  );
+});
