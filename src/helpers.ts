@@ -22,3 +22,18 @@ export function nowPlayingText(
     return { name: "Standby", artists: "Filler between videos" };
   return null;
 }
+
+/**
+ * A picture for a video: YouTube's 16:9 frame (320×180, no letterbox bars,
+ * unlike the 4:3 "default" thumbnail the API returns), else what's stored.
+ */
+export function videoThumbnailUrl(
+  video:
+    | { id: string; source: string; thumbnail?: { url: string } | null }
+    | undefined
+) {
+  if (!video) return null;
+  if (video.source === "youtube" && video.id)
+    return `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/mqdefault.jpg`;
+  return video.thumbnail?.url ?? null;
+}

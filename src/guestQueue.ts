@@ -28,11 +28,13 @@ const airs = ({ type, removed, error, video }: QueueItemWithVideo) =>
   type === "track" && !removed && !error && !video?.error;
 
 /**
- * Songs coming up: after the current item, or in standby after the last item
- * that aired; everything if nothing has aired yet. Items removed from the
- * queue are skipped when looking for the last one that aired.
+ * Where "now" sits in the queue: everything before the index has had its
+ * turn, everything from it on is current or coming up. That's the current
+ * item, or in standby the item after the last one that aired (0 if nothing
+ * has). Items removed from the queue are skipped when looking for the last
+ * one that aired.
  */
-export function upNext(
+function nowIndex(
   items: QueueItemWithVideo[],
   ranges: PlayoutRange[],
   currentItemId: string | null,
@@ -40,12 +42,52 @@ export function upNext(
 ) {
   const index = (id: string | null) =>
     items.findIndex((item) => item.id === id);
-  let after = index(currentItemId);
-  if (after === -1 && time !== null) {
-    for (let i = ranges.length - 1; i >= 0 && after === -1; i--) {
+  const current = index(currentItemId);
+  if (current !== -1) return current;
+  if (time !== null) {
+    for (let i = ranges.length - 1; i >= 0; i--) {
       const { type, start, queueItemId } = ranges[i];
-      if (type === "video" && start <= time) after = index(queueItemId);
+      if (type !== "video" || start > time) continue;
+      const aired = index(queueItemId);
+      if (aired !== -1) return aired + 1;
     }
   }
-  return items.slice(after + 1).filter(airs);
+  return 0;
+}
+
+/**
+ * Songs coming up: after the current item, or in standby after the last item
+ * that aired; everything if nothing has aired yet.
+ */
+export function upNext(
+  items: QueueItemWithVideo[],
+  ranges: PlayoutRange[],
+  currentItemId: string | null,
+  time: number | null
+) {
+  const from = nowIndex(items, ranges, currentItemId, time);
+  const start = items[from]?.id === currentItemId ? from + 1 : from;
+  return items.slice(start).filter(airs);
+}
+
+/**
+ * Songs that have had their turn, oldest first: before the current item (or
+ * the standby point) in the queue, and started on the stream by now. Songs
+ * the queue skipped (errors, not downloaded) never aired, so aren't listed.
+ */
+export function played(
+  items: QueueItemWithVideo[],
+  ranges: PlayoutRange[],
+  currentItemId: string | null,
+  time: number | null
+) {
+  if (time === null) return [];
+  const started = new Set(
+    ranges
+      .filter(({ type, start }) => type === "video" && start <= time)
+      .map(({ queueItemId }) => queueItemId)
+  );
+  return items
+    .slice(0, nowIndex(items, ranges, currentItemId, time))
+    .filter(({ id, type }) => type === "track" && started.has(id));
 }

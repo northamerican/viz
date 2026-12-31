@@ -1,3 +1,4 @@
+import { globSync } from "node:fs";
 import express from "express";
 import compression from "compression";
 import {
@@ -14,6 +15,7 @@ import {
   m3u8Path,
   playheadPath,
   serverEventNames,
+  controlEventNames,
 } from "../consts";
 import { setHostPlayhead } from "./hostPlayhead";
 import { guestRewrite } from "./guestRouting";
@@ -82,11 +84,13 @@ app.get(eventsPath, async (req, res) => {
     Connection: "keep-alive",
   });
 
-  const listeners = serverEventNames.map((eventName) => {
-    const listener = () => res.write(`event: ${eventName}\ndata:\n\n`);
-    vizEventEmitter.on(eventName, listener);
-    return [eventName, listener] as const;
-  });
+  const listeners = [...serverEventNames, ...controlEventNames].map(
+    (eventName) => {
+      const listener = () => res.write(`event: ${eventName}\ndata:\n\n`);
+      vizEventEmitter.on(eventName, listener);
+      return [eventName, listener] as const;
+    }
+  );
 
   // The emitter is global: without this, every page load and reconnect
   // leaves listeners behind that write to a closed response forever.
@@ -106,7 +110,15 @@ app.get(["/", "/index.html"], (req, _res, next) => {
 });
 
 if (process.env.NODE_ENV === "production") {
-  app.use(express.static(`${projectRoot}/dist/client`));
+  // Telefunc finds .telefunc files through Vite in dev; in production, list
+  // them. tsx runs them from source, so there's no server build.
+  const { config } = await import("telefunc");
+  const root = projectRoot.replace(/\/$/, "");
+  config.root = root;
+  config.telefuncFiles = globSync("src/**/*.telefunc.ts", { cwd: root }).map(
+    (file) => `${root}/${file}`
+  );
+  app.use(express.static(`${projectRoot}dist/client`));
 } else {
   const vite = await import("vite");
   const viteDevMiddleware = (

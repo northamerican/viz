@@ -32,6 +32,14 @@ onMounted(() => {
   onEnsureFiller();
 
   const eventSource = vizEventListener();
+  // Guests' play/pause: this page's player is what drives the TV. (Safari
+  // allows play() here once the page has been interacted with, e.g. Play.)
+  if (isHost) {
+    eventSource.addEventListener("control:play", () => {
+      if (store.videoEl?.paused) store.videoEl.play().catch(() => {});
+    });
+    eventSource.addEventListener("control:pause", () => store.videoEl?.pause());
+  }
 
   onBeforeUnmount(() => {
     eventSource.close();

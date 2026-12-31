@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PlayoutRange, QueueItemWithVideo } from "Viz";
-import { itemProgress, upNext } from "./guestQueue";
+import { itemProgress, played, upNext } from "./guestQueue";
 
 const range = (
   queueItemId: string | null,
@@ -99,5 +99,50 @@ test("in standby, a removed last item doesn't restart up next from the top", () 
   assert.deepEqual(
     upNext(items, ranges, null, 205).map(({ id }) => id),
     ["c"]
+  );
+});
+
+test("played lists songs before the current one that started, oldest first", () => {
+  const items = [item("x"), item("a"), item("b"), item("c")];
+  // x never aired (e.g. it errored before streaming).
+  assert.deepEqual(
+    played(items, ranges, "b", 120).map(({ id }) => id),
+    ["a"]
+  );
+});
+
+test("played includes the last song in standby, and none before anything airs", () => {
+  const items = [item("a"), item("b"), item("c")];
+  assert.deepEqual(
+    played(items, ranges, null, 55).map(({ id }) => id),
+    ["a"]
+  );
+  assert.deepEqual(played(items, [], null, null), []);
+});
+
+test("played keeps songs removed after they aired, but not interstitials", () => {
+  const items = [
+    item("a", { removed: true }),
+    item("i", { type: "interstitial" }),
+    item("b"),
+  ];
+  const withInterstitial = [
+    range("a", 0, 50),
+    range("i", 50, 60),
+    range("b", 60, 100),
+  ];
+  assert.deepEqual(
+    played(items, withInterstitial, "b", 70).map(({ id }) => id),
+    ["a"]
+  );
+});
+
+test("after skipping back, songs that come up again aren't also listed as played", () => {
+  const items = [item("a"), item("b")];
+  // b aired (110–200), then the host went back to a.
+  assert.deepEqual(played(items, ranges, "a", 20), []);
+  assert.deepEqual(
+    upNext(items, ranges, "a", 20).map(({ id }) => id),
+    ["b"]
   );
 });

@@ -6,7 +6,7 @@ import { usePlayback } from "../composables/usePlayback";
 import AirPlayControl from "./AirPlayControl.vue";
 import Seeker from "./Seeker.vue";
 import { useAirPlayState } from "../composables/useAirPlayState";
-import { formatDuration, nowPlayingText } from "../helpers";
+import { formatDuration, nowPlayingText, videoThumbnailUrl } from "../helpers";
 const {
   currentVideoTime,
   isPlaying,
@@ -26,6 +26,10 @@ const { isAirPlaying } = useAirPlayState();
 // "Standby" with no artists line.
 const nowPlaying = computed(() =>
   nowPlayingText(currentQueueItem.value?.track, currentRange.value?.type)
+);
+// While casting, the box shows the song's thumbnail, not the (hidden) frame.
+const castingThumbnail = computed(() =>
+  videoThumbnailUrl(currentQueueItem.value?.video)
 );
 // import "../hlsjs.ts";
 
@@ -87,13 +91,29 @@ const currentTimeDisplay = computed(() =>
         @click="playPause"
         playsinline
       />
-      <div
-        v-if="isAirPlaying"
-        class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-xs text-muted"
-      >
-        <UIcon name="i-lucide-airplay" class="size-6 text-primary" />
-        Playing on AirPlay
-      </div>
+      <template v-if="isAirPlaying">
+        <img
+          v-if="castingThumbnail"
+          :src="castingThumbnail"
+          alt=""
+          class="pointer-events-none absolute inset-0 size-full object-cover"
+        />
+        <div
+          class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-xs"
+          :class="
+            castingThumbnail
+              ? 'casting-label bg-black/45 text-white'
+              : 'text-muted'
+          "
+        >
+          <UIcon
+            name="i-lucide-airplay"
+            class="size-6"
+            :class="castingThumbnail ? 'text-white' : 'text-primary'"
+          />
+          Playing on AirPlay
+        </div>
+      </template>
     </div>
     <div class="deck flex min-w-0 flex-1 flex-col gap-3">
       <div class="flex min-w-0 items-center gap-3">
@@ -216,6 +236,10 @@ const currentTimeDisplay = computed(() =>
     opacity: 0;
     pointer-events: none;
   }
+}
+
+.casting-label {
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
 }
 
 /* Fixed widths, so the row doesn't shift as the time text changes. */

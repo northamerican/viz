@@ -16,6 +16,9 @@ export const serverEventNames = [
   "playhead:write",
 ] as const;
 
+/** Sent to the host page, which plays the stream (guests have no player). */
+export const controlEventNames = ["control:play", "control:pause"] as const;
+
 export const interstitalEveryTracksCount = 2;
 export const dialogAlternateVideoCount = 6;
 // How often open queues check their playlists for new tracks. Each check of a
