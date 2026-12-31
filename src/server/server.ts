@@ -16,6 +16,7 @@ import {
   serverEventNames,
 } from "../consts";
 import { setHostPlayhead } from "./hostPlayhead";
+import { guestRewrite } from "./guestRouting";
 import { VideosDb } from "./db/VideosDb";
 import { HttpStatusCode } from "axios";
 import "./vizEventEmitter";
@@ -95,6 +96,13 @@ app.get(eventsPath, async (req, res) => {
     );
     res.end();
   });
+});
+
+// Guests (any device but this machine) get the guest page; the host gets the app.
+app.get(["/", "/index.html"], (req, _res, next) => {
+  const rewrite = guestRewrite(req.path, req.socket.remoteAddress);
+  if (rewrite) req.url = rewrite;
+  next();
 });
 
 if (process.env.NODE_ENV === "production") {

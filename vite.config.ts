@@ -4,6 +4,12 @@ import vue from "@vitejs/plugin-vue";
 import ui from "@nuxt/ui/vite";
 
 export default defineConfig({
+  // Two pages: the host app and the guest page (served to other devices).
+  build: {
+    rollupOptions: {
+      input: { main: "index.html", guest: "guest.html" },
+    },
+  },
   plugins: [
     vue(),
     // No vue-router here: links render as plain anchors.
