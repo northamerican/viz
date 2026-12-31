@@ -147,8 +147,11 @@ onMounted(() => {
     <!-- body doesn't scroll (the host app fills the viewport); this does. -->
     <div class="h-full overflow-y-auto">
       <main class="mx-auto flex max-w-lg flex-col gap-4 p-4">
-        <header class="flex items-center justify-between px-1">
+        <header class="flex items-center gap-2.5 px-1">
           <img src="/android-chrome-192x192.png" alt="viz" class="size-8" />
+          <span class="text-sm font-semibold text-primary">
+            Happy New Year 2027 🎉
+          </span>
         </header>
 
         <section
