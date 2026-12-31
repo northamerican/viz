@@ -14,6 +14,7 @@ declare module 'vue' {
     Account: typeof import('./src/components/Account.vue')['default']
     Accounts: typeof import('./src/components/Accounts.vue')['default']
     ActionsMenu: typeof import('./src/components/ActionsMenu.vue')['default']
+    AddLink: typeof import('./src/components/AddLink.vue')['default']
     AirPlayControl: typeof import('./src/components/AirPlayControl.vue')['default']
     App: typeof import('./src/components/App.vue')['default']
     Library: typeof import('./src/components/Library.vue')['default']
