@@ -8,8 +8,8 @@ const entry = (over: Record<string, unknown> = {}) => ({
   channel: "Daft Punk",
   uploader: "Daft Punk",
   duration: 322,
-  live_status: null,
-  ...over
+  live_status: null as string | null,
+  ...over,
 });
 
 test("keeps a normal video, with a thumbnail built from its id", () => {
@@ -19,8 +19,8 @@ test("keeps a normal video, with a thumbnail built from its id", () => {
       title: "Daft Punk - One More Time (Official Video)",
       channel: "Daft Punk",
       duration: 322,
-      thumbnail: "https://i.ytimg.com/vi/FGBhQbmPwH8/mqdefault.jpg"
-    }
+      thumbnail: "https://i.ytimg.com/vi/FGBhQbmPwH8/mqdefault.jpg",
+    },
   ]);
 });
 
@@ -29,7 +29,7 @@ test("drops live streams, premieres and videos with no length", () => {
     entry({ id: "aaaaaaaaaaa", live_status: "is_live", duration: null }),
     entry({ id: "bbbbbbbbbbb", live_status: "is_upcoming" }),
     entry({ id: "ccccccccccc", duration: null }),
-    entry({ id: "ddddddddddd", duration: 0 })
+    entry({ id: "ddddddddddd", duration: 0 }),
   ];
   assert.deepEqual(parseSearchResults({ entries }), []);
 });
@@ -58,8 +58,8 @@ test("a missing channel falls back to the uploader, then to nothing", () => {
   const [a, b] = parseSearchResults({
     entries: [
       entry({ channel: undefined, uploader: "Up" }),
-      entry({ id: "eeeeeeeeeee", channel: undefined, uploader: undefined })
-    ]
+      entry({ id: "eeeeeeeeeee", channel: undefined, uploader: undefined }),
+    ],
   });
   assert.equal(a.channel, "Up");
   assert.equal(b.channel, "");

@@ -8,12 +8,12 @@ const open = ref(false);
 
 <template>
   <UPopover v-model:open="open">
-    <UTooltip text="Add by link">
+    <UTooltip text="Add a song">
       <UButton
         icon="i-lucide-plus"
         color="neutral"
         variant="ghost"
-        aria-label="Add by link"
+        aria-label="Add a song"
       />
     </UTooltip>
     <template #content>
