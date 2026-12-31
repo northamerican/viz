@@ -1,4 +1,4 @@
-import { linkQueueItem, parseMediaLink } from "../mediaLink";
+import { linkQueueItem, linkVideoError, parseMediaLink } from "../mediaLink";
 import { SettingsDb } from "../server/db/SettingsDb";
 import { spotifyAppTrack } from "../server/players/spotifyApp";
 import { onAddItemsToQueue } from "./Playlist.telefunc";
@@ -18,6 +18,8 @@ export async function onAddLinkToQueue(
     if (link.player === "youtube") {
       const video = await SettingsDb.source.getVideoTitle(link.id);
       if (!video) return { error: "Video not found" };
+      const videoError = linkVideoError(video.liveBroadcastContent);
+      if (videoError) return { error: videoError };
       meta = { name: video.name, artists: [video.channel] };
     } else {
       const track = await spotifyAppTrack(link.id);

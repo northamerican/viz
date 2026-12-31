@@ -9,6 +9,8 @@ const youtubeHosts = [
   "www.youtube.com",
   "m.youtube.com",
   "music.youtube.com",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com",
 ];
 
 const asLink = (player: MediaLink["player"], id: string | null | undefined) =>
@@ -18,7 +20,9 @@ const asLink = (player: MediaLink["player"], id: string | null | undefined) =>
 
 /** A YouTube video or Spotify track from a pasted link, or null. */
 export function parseMediaLink(text: string): MediaLink | null {
-  const trimmed = text.trim();
+  // Share sheets paste "Song title https://…": use the link inside.
+  const found = text.match(/spotify:track:\w+|https?:\/\/\S+/)?.[0];
+  const trimmed = found ?? text.trim();
 
   const uri = trimmed.match(/^spotify:track:(\w+)$/);
   if (uri) return asLink("spotify", uri[1]);
@@ -41,9 +45,11 @@ export function parseMediaLink(text: string): MediaLink | null {
     return null;
   }
   if (url.hostname === "open.spotify.com") {
-    // Optional locale prefix: /intl-de/track/ID
-    const parts = url.pathname.split("/").filter(Boolean);
-    const [kind, id] = parts[0]?.startsWith("intl-") ? parts.slice(1) : parts;
+    // Optional prefixes: /intl-de/track/ID, /embed/track/ID
+    const parts = url.pathname
+      .split("/")
+      .filter((part) => part && part !== "embed" && !part.startsWith("intl-"));
+    const [kind, id] = parts;
     return kind === "track" ? asLink("spotify", id) : null;
   }
   return null;
@@ -77,4 +83,13 @@ export function linkQueueItem(
     type: "track",
     accountId: null,
   };
+}
+
+const liveError = "Live streams and premieres can't be added";
+
+/** Why a looked-up video can't be queued (from snippet.liveBroadcastContent), or null. */
+export function linkVideoError(liveBroadcastContent: string) {
+  return liveBroadcastContent === "live" || liveBroadcastContent === "upcoming"
+    ? liveError
+    : null;
 }

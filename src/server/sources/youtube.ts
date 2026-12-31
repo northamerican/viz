@@ -106,14 +106,22 @@ const getVideoInfo = async (videoId: string): Promise<VideoInfo> => {
 /** Title and channel of a video, or null if it doesn't exist (or is private). */
 const getVideoTitle = async (
   videoId: string
-): Promise<{ name: string; channel: string } | null> => {
+): Promise<{
+  name: string;
+  channel: string;
+  liveBroadcastContent: string;
+} | null> => {
   const { data } = await youtubeApi.videos.list({
     part: ["snippet"],
     id: [videoId],
   });
   const snippet = data.items?.[0]?.snippet;
   return snippet
-    ? { name: snippet.title, channel: snippet.channelTitle }
+    ? {
+        name: snippet.title,
+        channel: snippet.channelTitle,
+        liveBroadcastContent: snippet.liveBroadcastContent ?? "none",
+      }
     : null;
 };
 

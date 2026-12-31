@@ -28,6 +28,13 @@ const add = async () => {
         color: "error",
       });
     }
+  } catch {
+    // The request itself failed (network drop, server restarting).
+    toast.add({
+      title: "Couldn't reach viz, try again",
+      icon: "i-lucide-circle-alert",
+      color: "error",
+    });
   } finally {
     adding.value = false;
   }

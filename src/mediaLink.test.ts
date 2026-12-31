@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { linkQueueItem, mediaLinkUrl, parseMediaLink } from "./mediaLink";
+import {
+  linkQueueItem,
+  linkVideoError,
+  mediaLinkUrl,
+  parseMediaLink,
+} from "./mediaLink";
 
 const yt = (id: string) => ({ player: "youtube", id });
 const sp = (id: string) => ({ player: "spotify", id });
@@ -98,4 +103,36 @@ test("a spotify link becomes a track item the downloader searches for", () => {
   assert.equal(item.track.videoId, undefined);
   assert.equal(item.track.player, "spotify");
   assert.equal(item.track.playerUrl, `https://open.spotify.com/track/${T}`);
+});
+
+test("finds the link inside pasted share text", () => {
+  assert.deepEqual(parseMediaLink(`Song title https://youtu.be/${V}`), yt(V));
+  assert.deepEqual(
+    parseMediaLink(`Listen: https://open.spotify.com/track/${T}?si=x !`),
+    sp(T)
+  );
+  assert.deepEqual(parseMediaLink(`try spotify:track:${T} now`), sp(T));
+});
+
+test("embed links", () => {
+  assert.deepEqual(
+    parseMediaLink(`https://www.youtube-nocookie.com/embed/${V}`),
+    yt(V)
+  );
+  assert.deepEqual(
+    parseMediaLink(`https://open.spotify.com/embed/track/${T}`),
+    sp(T)
+  );
+});
+
+test("live streams and premieres can't be added", () => {
+  assert.equal(linkVideoError("none"), null);
+  assert.equal(
+    linkVideoError("live"),
+    "Live streams and premieres can't be added"
+  );
+  assert.equal(
+    linkVideoError("upcoming"),
+    "Live streams and premieres can't be added"
+  );
 });
