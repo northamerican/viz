@@ -11,6 +11,7 @@ import ActionsMenu from "./ActionsMenu.vue";
 import QueueItemDialog from "./QueueItemDialog.vue";
 import QueueItemRow from "./QueueItemRow.vue";
 import PanelHeader from "./PanelHeader.vue";
+import AddLink from "./AddLink.vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   onGetVideo,
@@ -193,7 +194,8 @@ const queueItemActionsMenuOptions = (queueItem: QueueItem) => [
     },
     label: "Go to Playlist",
     icon: "i-lucide-list-music",
-    disabled: !queueItem.video?.sourceUrl,
+    // Items added by link have no playlist.
+    disabled: !queueItem.video?.sourceUrl || !queueItem.playlistId,
   },
   {},
   {
@@ -251,6 +253,7 @@ onUnmounted(() => clearInterval(newTracksTimer));
   <PanelHeader :title="props.queue.name" :description="summary">
     <template #trailing>
       <div class="flex flex-none items-center gap-1">
+        <AddLink :queue-id="props.queue.id" />
         <UTooltip text="Check for new tracks">
           <UButton
             icon="i-lucide-refresh-cw"
