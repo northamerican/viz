@@ -1,3 +1,5 @@
+import type { NewQueueItem } from "Viz";
+
 export type MediaLink = { player: "youtube" | "spotify"; id: string };
 
 const youtubeId = /^[\w-]{11}$/;
@@ -51,4 +53,28 @@ export function mediaLinkUrl({ player, id }: MediaLink) {
   return player === "youtube"
     ? `https://www.youtube.com/watch?v=${id}`
     : `https://open.spotify.com/track/${id}`;
+}
+
+/** A hand-added track item for a link. YouTube links carry their video. */
+export function linkQueueItem(
+  link: MediaLink,
+  { name, artists }: { name: string; artists: string[] },
+  addedAt: number
+): NewQueueItem {
+  return {
+    track: {
+      id: link.id,
+      artists,
+      name,
+      player: link.player,
+      playerUrl: mediaLinkUrl(link),
+      ...(link.player === "youtube" && { videoId: link.id }),
+      addedAt,
+    },
+    videoId: null,
+    removed: false,
+    playlistId: null,
+    type: "track",
+    accountId: null,
+  };
 }

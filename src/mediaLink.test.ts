@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mediaLinkUrl, parseMediaLink } from "./mediaLink";
+import { linkQueueItem, mediaLinkUrl, parseMediaLink } from "./mediaLink";
 
 const yt = (id: string) => ({ player: "youtube", id });
 const sp = (id: string) => ({ player: "spotify", id });
@@ -67,4 +67,35 @@ test("canonical urls", () => {
     mediaLinkUrl({ player: "spotify", id: T }),
     `https://open.spotify.com/track/${T}`
   );
+});
+
+test("a youtube link becomes a track item with its video id", () => {
+  const link = { player: "youtube", id: V } as const;
+  assert.deepEqual(
+    linkQueueItem(link, { name: "Song", artists: ["Channel"] }, 123),
+    {
+      track: {
+        id: V,
+        artists: ["Channel"],
+        name: "Song",
+        player: "youtube",
+        playerUrl: `https://www.youtube.com/watch?v=${V}`,
+        videoId: V,
+        addedAt: 123,
+      },
+      videoId: null,
+      removed: false,
+      playlistId: null,
+      type: "track",
+      accountId: null,
+    }
+  );
+});
+
+test("a spotify link becomes a track item the downloader searches for", () => {
+  const link = { player: "spotify", id: T } as const;
+  const item = linkQueueItem(link, { name: "Song", artists: ["A"] }, 1);
+  assert.equal(item.track.videoId, undefined);
+  assert.equal(item.track.player, "spotify");
+  assert.equal(item.track.playerUrl, `https://open.spotify.com/track/${T}`);
 });

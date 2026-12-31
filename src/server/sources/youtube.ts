@@ -103,6 +103,20 @@ const getVideoInfo = async (videoId: string): Promise<VideoInfo> => {
   };
 };
 
+/** Title and channel of a video, or null if it doesn't exist (or is private). */
+const getVideoTitle = async (
+  videoId: string
+): Promise<{ name: string; channel: string } | null> => {
+  const { data } = await youtubeApi.videos.list({
+    part: ["snippet"],
+    id: [videoId],
+  });
+  const snippet = data.items?.[0]?.snippet;
+  return snippet
+    ? { name: snippet.title, channel: snippet.channelTitle }
+    : null;
+};
+
 const downloadVideo: DownloadVideo = async ({ videoId, url }) => {
   const hlsVideoDir = join(hlsDir, videoId);
   const videoFilePath = join(hlsVideoDir, `${videoId}.mp4`);
@@ -331,5 +345,6 @@ export const youtube = {
   searchVideo,
   getVideoInfoFromSearchResults,
   getVideoInfo,
+  getVideoTitle,
   downloadVideo,
 };
