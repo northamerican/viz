@@ -53,3 +53,7 @@ export function resolveStreamTime(
 
   return null;
 }
+
+/** The host page is opened on the machine running the server. */
+export const isHostHostname = (hostname: string) =>
+  ["127.0.0.1", "localhost", "::1", "[::1]"].includes(hostname);

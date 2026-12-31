@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  isHostHostname,
   resolveStreamTime,
   type ReceivedClock,
   type ReceivedPlayhead,
@@ -75,4 +76,11 @@ test("ignores a clock from another session", () => {
 test("returns null with nothing", () => {
   assert.equal(resolveStreamTime(null, host(), clock(), now), null);
   assert.equal(resolveStreamTime("s", null, null, now), null);
+});
+
+test("only loopback hostnames are the host", () => {
+  for (const name of ["127.0.0.1", "localhost", "[::1]"])
+    assert.equal(isHostHostname(name), true, name);
+  for (const name of ["192.168.68.112", "viz.local", ""])
+    assert.equal(isHostHostname(name), false, name);
 });

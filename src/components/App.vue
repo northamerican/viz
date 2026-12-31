@@ -8,12 +8,16 @@ import { vizEventListener } from "../vizEventListener";
 import { useMediaSessionMetadata } from "../composables/useMediaSessionMetadata";
 import { useStreamGuards } from "../composables/useStreamGuards";
 import { useSpaceToPlayPause } from "../composables/useSpaceToPlayPause";
+import { useReportPlayhead } from "../composables/useReportPlayhead";
+import { isHostHostname } from "../playhead";
 import { store } from "../store";
 import { onEnsureFiller } from "../store.telefunc";
 
 useMediaSessionMetadata();
 useStreamGuards();
 useSpaceToPlayPause();
+const isHost = isHostHostname(location.hostname);
+if (isHost) useReportPlayhead();
 
 const settingsOpen = ref(false);
 
