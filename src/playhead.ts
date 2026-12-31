@@ -97,3 +97,19 @@ export function playheadReportFrom(
   if (!sessionId || el.readyState === 0) return null;
   return { tabId, sessionId, time: el.currentTime, paused: el.paused, gone };
 }
+
+/**
+ * The stream time a page shows as "now": the host's own player; otherwise
+ * what's on the TV (resolved from the host report / clock), falling back to
+ * the page's own player, or NaN (nothing playing) if it has none.
+ */
+export function pagePosition(
+  isHost: boolean,
+  hasPlayer: boolean,
+  ownTime: number,
+  resolved: number | null
+) {
+  if (isHost && hasPlayer) return ownTime;
+  if (resolved !== null) return resolved;
+  return hasPlayer ? ownTime : NaN;
+}

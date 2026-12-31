@@ -4,6 +4,7 @@ import {
   acceptsReport,
   isHostHostname,
   isPlayheadReport,
+  pagePosition,
   playheadReportFrom,
   type PlayheadReport,
   type ServedPlayhead,
@@ -153,4 +154,22 @@ test("reports the player's position once loaded", () => {
     report({ time: 42 })
   );
   assert.equal(playheadReportFrom(el, undefined, "a", false), null);
+});
+
+test("the host's own player is the position", () => {
+  assert.equal(pagePosition(true, true, 42, 99), 42);
+});
+
+test("a page without a player follows the host, even on the host machine", () => {
+  assert.equal(pagePosition(true, false, 0, 99), 99);
+  assert.equal(pagePosition(false, false, 0, 99), 99);
+});
+
+test("other devices with a player follow the host, else their own time", () => {
+  assert.equal(pagePosition(false, true, 5, 99), 99);
+  assert.equal(pagePosition(false, true, 5, null), 5);
+});
+
+test("no player and nothing resolved means nothing playing", () => {
+  assert.ok(Number.isNaN(pagePosition(false, false, 0, null)));
 });

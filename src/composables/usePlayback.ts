@@ -1,6 +1,6 @@
 import { ref, computed, watch, onScopeDispose } from "vue";
 import { store } from "../store";
-import { isHostHostname, resolveStreamTime } from "../playhead";
+import { isHostHostname, pagePosition, resolveStreamTime } from "../playhead";
 
 const timeEvents = ["loadeddata", "timeupdate", "durationchange", "progress"];
 
@@ -10,21 +10,24 @@ export function usePlayback() {
   const isPlaying = ref(false);
   // Other pages show what's on the TV: the host's playhead (or the channel
   // clock), not their own player, which joins at the live edge (or sits at 0
-  // on iOS until played).
+  // on iOS until played). Pages with no player (guest page) always do.
   const isHost = isHostHostname(location.hostname);
   const now = ref(Date.now());
-  const nowTimer = isHost
-    ? undefined
-    : setInterval(() => (now.value = Date.now()), 1000);
+  const nowTimer = setInterval(() => (now.value = Date.now()), 1000);
   const positionTime = computed(() =>
-    isHost
-      ? currentVideoTime.value
-      : (resolveStreamTime(
-          store.playout?.sessionId ?? null,
-          store.hostPlayhead,
-          store.clock,
-          now.value
-        ) ?? currentVideoTime.value)
+    pagePosition(
+      isHost,
+      !!store.videoEl,
+      currentVideoTime.value,
+      isHost && store.videoEl
+        ? null
+        : resolveStreamTime(
+            store.playout?.sessionId ?? null,
+            store.hostPlayhead,
+            store.clock,
+            now.value
+          )
+    )
   );
 
   const handlePause = () => {
