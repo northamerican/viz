@@ -19,6 +19,11 @@ import { VideosDb } from "../db/VideosDb.ts";
 import { google, type youtube_v3 } from "googleapis";
 import { VideoInfo, VideoThumbnail } from "Viz";
 import { analysisProcess, filterProcess } from "./processVideo.ts";
+import {
+  parseSearchResults,
+  searchTarget,
+  type VideoResult,
+} from "../../videoSearch.ts";
 import youtubedl, { Payload } from "youtube-dl-exec";
 
 // youtube-dl-exec resolves its downloaded binary at runtime but doesn't
@@ -123,6 +128,31 @@ const getVideoTitle = async (
         liveBroadcastContent: snippet.liveBroadcastContent ?? "none",
       }
     : null;
+};
+
+/**
+ * Search YouTube with yt-dlp, which spends no API quota (search.list costs
+ * 100 units). Blank words give no results without running anything.
+ */
+const searchVideos = async (query: string): Promise<VideoResult[]> => {
+  const target = searchTarget(query);
+  if (!target) return [];
+  const stdout = await new Promise<string>((resolve, reject) => {
+    cp.execFile(
+      ytDlpPath,
+      [target, "--flat-playlist", "-J", "--no-warnings"],
+      { timeout: 20000, maxBuffer: 16 * 1024 * 1024 },
+      (error, out, stderr) => {
+        if (error) {
+          console.error("yt-dlp search error output:", stderr);
+          reject(error);
+          return;
+        }
+        resolve(out);
+      }
+    );
+  });
+  return parseSearchResults(JSON.parse(stdout));
 };
 
 const downloadVideo: DownloadVideo = async ({ videoId, url }) => {
@@ -354,5 +384,6 @@ export const youtube = {
   getVideoInfoFromSearchResults,
   getVideoInfo,
   getVideoTitle,
+  searchVideos,
   downloadVideo,
 };
