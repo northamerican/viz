@@ -1,4 +1,5 @@
-import { readdirSync, rmSync } from "fs";
+import { type Dirent, readdirSync, rmSync } from "fs";
+import { readdir, stat } from "fs/promises";
 import { VideosDb } from "../server/db/VideosDb";
 import { hlsDir } from "../server/consts";
 import { SettingsDb } from "../server/db/SettingsDb";
@@ -9,6 +10,25 @@ import { store } from "../store";
 
 export async function onSaveSettings(settings: typeof store.settings) {
   SettingsDb.update({ settings });
+}
+
+// Total bytes of every file under the HLS directory.
+export async function onGetVideosSize(): Promise<number> {
+  const entries = await readdir(hlsDir, {
+    recursive: true,
+    withFileTypes: true,
+  }).catch(() => [] as Dirent[]);
+  const sizes = await Promise.all(
+    entries
+      .filter((entry) => entry.isFile())
+      .map((entry) =>
+        stat(`${entry.parentPath}/${entry.name}`).then(
+          (s) => s.size,
+          () => 0 // Removed between readdir and stat.
+        )
+      )
+  );
+  return sizes.reduce((total, size) => total + size, 0);
 }
 
 export async function onDeleteVideos() {

@@ -8,7 +8,11 @@ import {
 } from "../consts";
 import { store } from "../store";
 import type { VizSettings } from "../types/VizStore";
-import { onDeleteVideos, onSaveSettings } from "./Settings.telefunc";
+import {
+  onDeleteVideos,
+  onGetVideosSize,
+  onSaveSettings,
+} from "./Settings.telefunc";
 
 const open = defineModel<boolean>("open", { default: false });
 const toast = useToast();
@@ -22,6 +26,29 @@ const update = <K extends keyof VizSettings>(key: K, value: VizSettings[K]) => {
 const confirmingDelete = ref(false);
 const deleting = ref(false);
 watch(open, () => (confirmingDelete.value = false));
+
+// Disk used by downloaded videos, refreshed each time settings open.
+const videosSize = ref<number | null>(null);
+const refreshVideosSize = async () => {
+  try {
+    videosSize.value = await onGetVideosSize();
+  } catch (error) {
+    console.error(error);
+    videosSize.value = null;
+  }
+};
+watch(open, (isOpen) => isOpen && refreshVideosSize(), { immediate: true });
+
+const formatBytes = (bytes: number) => {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(unit > 1 && value < 100 ? 1 : 0)} ${units[unit]}`;
+};
 
 const deleteVideos = async () => {
   if (!confirmingDelete.value) {
@@ -48,6 +75,7 @@ const deleteVideos = async () => {
   } finally {
     deleting.value = false;
     confirmingDelete.value = false;
+    refreshVideosSize();
   }
 };
 </script>
@@ -141,6 +169,9 @@ const deleteVideos = async () => {
             <h3 class="text-sm font-medium">Delete videos</h3>
             <p class="text-sm text-muted">
               Removes every downloaded video and turns downloads off.
+            </p>
+            <p v-if="videosSize !== null" class="mt-1 text-sm">
+              {{ formatBytes(videosSize) }} on disk
             </p>
           </div>
           <UButton
