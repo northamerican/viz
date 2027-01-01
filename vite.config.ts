@@ -12,6 +12,9 @@ export default defineConfig({
       input: { main: "index.html", guest: "guest.html" },
     },
   },
+  // Guest previews load public/embed.html under these names (see
+  // previewEmbedUrls); the dev server refuses unknown hosts otherwise.
+  server: { allowedHosts: [".local", ".sslip.io"] },
   plugins: [
     vue(),
     // No vue-router here: links render as plain anchors.

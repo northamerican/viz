@@ -6,6 +6,7 @@ import { parseMediaLink } from "../mediaLink";
 import { formatDuration } from "../helpers";
 import type { VideoResult } from "../videoSearch";
 import { guestToken } from "../guestToken";
+import VideoPreview from "./VideoPreview.vue";
 
 // Search YouTube, or paste a YouTube video or Spotify track link, and add it
 // to a queue (the active one if no queueId). Used in the host's popover and
@@ -22,6 +23,8 @@ const busy = ref(false);
 const searching = ref(false);
 const addingId = ref<string | null>(null);
 const results = ref<VideoResult[] | null>(null);
+// The search result being previewed, if any.
+const previewing = ref<VideoResult | null>(null);
 // Only the latest search may show its results.
 let searchRequest = 0;
 
@@ -36,8 +39,9 @@ watch(text, (value) => {
   }
 });
 
+// Resolves whether the link was added.
 const addLink = async (link: string, id: string | null = null) => {
-  if (busy.value) return;
+  if (busy.value) return false;
   busy.value = true;
   addingId.value = id;
   try {
@@ -54,9 +58,9 @@ const addLink = async (link: string, id: string | null = null) => {
       });
       text.value = "";
       emit("added", result.itemId);
-    } else {
-      failToast(result.error);
+      return true;
     }
+    failToast(result.error);
   } catch {
     // The request itself failed (network drop, server restarting).
     failToast("Couldn't reach viz, try again");
@@ -64,6 +68,14 @@ const addLink = async (link: string, id: string | null = null) => {
     busy.value = false;
     addingId.value = null;
   }
+  return false;
+};
+
+const addVideo = (video: VideoResult) =>
+  addLink(`https://youtu.be/${video.id}`, video.id);
+
+const addPreviewed = async (video: VideoResult) => {
+  if (await addVideo(video)) previewing.value = null;
 };
 
 const search = async (words: string) => {
@@ -119,19 +131,40 @@ const submit = () => {
       class="flex max-h-[60vh] flex-col gap-1 overflow-y-auto"
       aria-label="Search results"
     >
-      <li v-for="video in results" :key="video.id">
+      <li
+        v-for="video in results"
+        :key="video.id"
+        class="flex items-center gap-1 rounded-md p-1 hover:bg-elevated"
+      >
+        <!-- The thumbnail previews; the rest of the row adds. -->
         <button
           type="button"
-          class="flex w-full items-center gap-3 rounded-md p-1 text-left hover:bg-elevated disabled:opacity-50"
-          :disabled="busy"
-          @click="addLink(`https://youtu.be/${video.id}`, video.id)"
+          class="preview relative w-24 flex-none overflow-hidden rounded"
+          :aria-label="`Preview ${video.title}`"
+          @click="previewing = video"
         >
           <img
             :src="video.thumbnail"
             alt=""
             loading="lazy"
-            class="aspect-video w-24 flex-none rounded object-cover"
+            class="block aspect-video w-full object-cover"
           />
+          <span
+            class="absolute inset-0 flex items-center justify-center bg-black/25"
+          >
+            <span
+              class="flex size-7 items-center justify-center rounded-full bg-black/60 text-white"
+            >
+              <UIcon name="i-lucide-play" class="ml-0.5 size-4" />
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="flex min-w-0 flex-1 items-center gap-3 self-stretch pl-2 text-left disabled:opacity-50"
+          :disabled="busy"
+          @click="addVideo(video)"
+        >
           <span class="flex min-w-0 flex-1 flex-col">
             <span
               class="line-clamp-2 text-sm font-medium"
@@ -156,5 +189,11 @@ const submit = () => {
         No videos found.
       </li>
     </ul>
+    <VideoPreview
+      :video="previewing"
+      :adding="!!previewing && addingId === previewing.id"
+      @close="previewing = null"
+      @add="addPreviewed"
+    />
   </div>
 </template>

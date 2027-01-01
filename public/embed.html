@@ -1,0 +1,70 @@
+<!doctype html>
+<!--
+  A YouTube player for the guest page's previews. YouTube refuses embeds on
+  pages opened by a private IP (how guests reach viz), so the preview loads
+  this page under a hostname (the Mac's .local name, or an sslip.io name for
+  the LAN IP), which embeds the video itself.
+
+  Tells the page that framed it how it went, with postMessage:
+  { type: "viz-embed", state: "ready" } once the player is up, or
+  { type: "viz-embed", state: "error", code } if YouTube won't play the video
+  (101/150: the owner turned embedding off).
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>viz preview</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+      }
+      /* The div, then the player's iframe that replaces it. */
+      #player {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="player"></div>
+    <script>
+      const videoId = new URLSearchParams(location.search).get("v") || "";
+      const tell = (message) =>
+        parent.postMessage({ type: "viz-embed", ...message }, "*");
+
+      if (!/^[\w-]{11}$/.test(videoId)) {
+        tell({ state: "error", code: "bad-id" });
+      } else {
+        window.onYouTubeIframeAPIReady = () =>
+          new YT.Player("player", {
+            videoId,
+            width: "100%",
+            height: "100%",
+            // Muted, so it may autoplay and doesn't blast the room; the guest
+            // unmutes in the player. playsinline: no iPhone fullscreen.
+            playerVars: { autoplay: 1, mute: 1, playsinline: 1, rel: 0 },
+            events: {
+              onReady: (e) => {
+                e.target.playVideo();
+                tell({ state: "ready" });
+              },
+              onError: (e) => tell({ state: "error", code: e.data }),
+            },
+          });
+        const api = document.createElement("script");
+        api.src = "https://www.youtube.com/iframe_api";
+        api.onerror = () => tell({ state: "error", code: "no-api" });
+        document.head.append(api);
+      }
+    </script>
+  </body>
+</html>

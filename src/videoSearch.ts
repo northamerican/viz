@@ -114,3 +114,28 @@ export function parseSearchResults(
       thumbnail,
     }));
 }
+
+const ipv4Pattern = /^\d{1,3}(\.\d{1,3}){3}$/;
+
+/**
+ * Where a preview can load public/embed.html from, best first. YouTube
+ * refuses embeds on pages opened by a private IP, so from one (how guests
+ * reach viz) the player goes under a hostname for the same machine: its .local
+ * name (no outside service; needs the phone to resolve .local), then an
+ * sslip.io name (public DNS that answers with the IP in the name).
+ */
+export function previewEmbedUrls(
+  pageUrl: string,
+  localName: string | null,
+  videoId: string
+): string[] {
+  const page = new URL(pageUrl);
+  const at = (hostname: string) => {
+    const url = new URL(`/embed.html?v=${videoId}`, page);
+    url.hostname = hostname;
+    return url.href;
+  };
+  if (!ipv4Pattern.test(page.hostname)) return [at(page.hostname)];
+  const sslip = `${page.hostname.replaceAll(".", "-")}.sslip.io`;
+  return localName ? [at(localName), at(sslip)] : [at(sslip)];
+}

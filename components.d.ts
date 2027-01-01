@@ -50,6 +50,7 @@ declare module 'vue' {
     UTabs: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Tabs.vue')['default']
     UTooltip: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Tooltip.vue')['default']
     VideoPlayer: typeof import('./src/components/VideoPlayer.vue')['default']
+    VideoPreview: typeof import('./src/components/VideoPreview.vue')['default']
     YouTubeVideoEmbed: typeof import('./src/components/YouTubeVideoEmbed.vue')['default']
   }
 }

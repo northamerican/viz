@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   parseSearchResults,
+  previewEmbedUrls,
   searchResultLimit,
   searchTarget,
 } from "./videoSearch.ts";
@@ -197,4 +198,32 @@ test("results carry no ranking details", () => {
     Object.keys(parseSearchResults({ entries: goldenBrown })[0]).sort(),
     ["channel", "duration", "id", "thumbnail", "title"]
   );
+});
+
+test("previews embed from the page's own address when it's a hostname", () => {
+  assert.deepEqual(
+    previewEmbedUrls("http://localhost:1989/", "puter.local", "FGBhQbmPwH8"),
+    ["http://localhost:1989/embed.html?v=FGBhQbmPwH8"]
+  );
+  assert.deepEqual(
+    previewEmbedUrls("http://puter.local:1989/guest", null, "FGBhQbmPwH8"),
+    ["http://puter.local:1989/embed.html?v=FGBhQbmPwH8"]
+  );
+});
+
+test("from a LAN IP, previews try the .local name, then sslip.io", () => {
+  assert.deepEqual(
+    previewEmbedUrls(
+      "http://192.168.68.112:1989/",
+      "puter.local",
+      "abcdefghijk"
+    ),
+    [
+      "http://puter.local:1989/embed.html?v=abcdefghijk",
+      "http://192-168-68-112.sslip.io:1989/embed.html?v=abcdefghijk",
+    ]
+  );
+  assert.deepEqual(previewEmbedUrls("http://10.0.0.5/", null, "abcdefghijk"), [
+    "http://10-0-0-5.sslip.io/embed.html?v=abcdefghijk",
+  ]);
 });
