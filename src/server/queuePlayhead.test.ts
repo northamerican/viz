@@ -90,6 +90,25 @@ test("playheadAt in filler is the end of the video before it", () => {
   });
 });
 
+test("playheadAt in filler spliced mid-video is the end of what aired", () => {
+  const s = session([videoEntry("b", [6, 6]), fillerEntry([6, 6])]);
+  assert.deepEqual(playheadAt(s, 14, getVideo), {
+    queueItemId: "b",
+    videoId: "vb",
+    time: 12,
+  });
+});
+
+test("playheadAt at exactly an entry's end lands in the next entry", () => {
+  const s = session([videoEntry("a", [6, 6]), videoEntry("b", [6, 6])]);
+  assert.deepEqual(playheadAt(s, 12, getVideo), {
+    queueItemId: "b",
+    videoId: "vb",
+    time: 0,
+  });
+  assert.deepEqual(playheadAt(s, 11.9, getVideo)?.queueItemId, "a");
+});
+
 test("playheadAt in filler before any video, or in an empty session, is null", () => {
   assert.equal(playheadAt(session([fillerEntry([6, 6])]), 3, getVideo), null);
   assert.equal(playheadAt(session([]), 0, getVideo), null);

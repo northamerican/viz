@@ -28,14 +28,6 @@ export function segmentAt(durations: number[], time: number): number | null {
   return null;
 }
 
-/** Where a video entry ends within its video (seconds). */
-function videoEntryEnd(entry: PlayoutEntry, getVideo: GetVideo): number {
-  const video = getVideo(entry.videoId);
-  return video
-    ? sum(video.segmentDurations)
-    : (entry.videoOffset ?? 0) + sum(entry.durations);
-}
-
 /**
  * The song and time into it that the stream shows at `streamTime`. In filler
  * it is the end of the video before it; null before any video or past the end.
@@ -43,7 +35,8 @@ function videoEntryEnd(entry: PlayoutEntry, getVideo: GetVideo): number {
 export function playheadAt(
   session: PlayoutSession,
   streamTime: number,
-  getVideo: GetVideo
+  // Unused: kept so callers pass the same lookup as for resumePoint.
+  _getVideo?: GetVideo
 ): QueuePlayhead | null {
   let start = 0;
   let lastVideo: PlayoutEntry | null = null;
@@ -61,7 +54,9 @@ export function playheadAt(
       return {
         queueItemId: lastVideo.queueItemId!,
         videoId: lastVideo.videoId,
-        time: videoEntryEnd(lastVideo, getVideo),
+        // Where the video's last aired segment ends. Filler can be spliced in
+        // mid-video (still encoding), so not the video's full length.
+        time: (lastVideo.videoOffset ?? 0) + sum(lastVideo.durations),
       };
     }
     if (entry.type === "video") lastVideo = entry;
