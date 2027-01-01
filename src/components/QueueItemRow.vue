@@ -2,8 +2,11 @@
 /** A row's scrub controls, so a drag that starts on one row can scrub
  *  whichever row the pointer is over. */
 type Scrubber = {
-  /** Seek to the item time at clientX. False if this row can't be scrubbed. */
-  scrubAt: (clientX: number) => boolean;
+  /** Show the item time at clientX, seeking there too if live. False if
+   *  this row can't be scrubbed. */
+  scrubAt: (clientX: number, live: boolean) => boolean;
+  /** Seek to the shown position, ending a drag that only previewed. */
+  commit: () => void;
   /** Stop showing the dragged position: now, or once the player catches up. */
   release: (immediately: boolean) => void;
 };
@@ -14,6 +17,14 @@ const scrubberAt = (x: number, y: number) => {
   const row = document.elementFromPoint(x, y)?.closest(".queue-row");
   return row ? scrubbers.get(row) : undefined;
 };
+
+// When anything last scrolled. Scroll events don't bubble, so catch them on
+// the way down, whichever element scrolls the queue.
+let lastScrollAt = -Infinity;
+document.addEventListener("scroll", () => (lastScrollAt = performance.now()), {
+  capture: true,
+  passive: true,
+});
 </script>
 
 <script setup lang="ts">
@@ -24,6 +35,7 @@ import { store } from "../store";
 import { formatDuration, trackArtistsJoin } from "../helpers";
 import ListItem from "./ListItem.vue";
 import ActionsMenu from "./ActionsMenu.vue";
+import { classifyPress, touchedWhileScrolling } from "../scrubGesture";
 
 // One queue item. Its background doubles as a seeker over the item's own time
 // (0 → its duration): drag across the row to scrub, click to play it. A drag
@@ -38,9 +50,6 @@ const props = defineProps<{
   getCurrentTime: () => number;
   seekableEnd: number;
 }>();
-
-// Horizontal movement (px) before a press counts as a drag, not a click.
-const dragThreshold = 4;
 
 const isInterstitial = computed(() => props.item.type === "interstitial");
 
@@ -165,10 +174,18 @@ const play = (e: PointerEvent) => {
 let dragTimeReset: ReturnType<typeof setTimeout> | undefined;
 
 const scrubber: Scrubber = {
-  scrubAt(clientX) {
+  scrubAt(clientX, live) {
     if (!playable.value) return false;
-    seekShowing(itemTimeAt(clientX));
+    const itemTime = itemTimeAt(clientX);
+    if (live) seekShowing(itemTime);
+    else {
+      clearTimeout(dragTimeReset);
+      dragTime.value = itemTime;
+    }
     return true;
+  },
+  commit() {
+    if (dragTime.value !== null) seek(dragTime.value);
   },
   release(immediately) {
     clearTimeout(dragTimeReset);
@@ -181,16 +198,33 @@ const scrubber: Scrubber = {
 onMounted(() => scrubbers.set(rowEl(), scrubber));
 onBeforeUnmount(() => scrubbers.delete(rowEl()));
 
-/** Press on this row. target: the row being scrubbed, once dragging. */
-let gesture: { startX: number; dragging: boolean; target?: Scrubber } | null =
-  null;
+/** Press on this row. live: seek while dragging (mouse), else only preview
+ *  and seek on release (touch, where a drag may yet turn out to be a scroll).
+ *  target: the row being scrubbed, once dragging. */
+let gesture: {
+  startX: number;
+  startY: number;
+  startedAt: number;
+  live: boolean;
+  dragging: boolean;
+  target?: Scrubber;
+} | null = null;
 
 const onPointerDown = (e: PointerEvent) => {
   if (e.button !== 0) return;
   if ((e.target as Element).closest(".actions")) return;
+  // A finger landing on a moving list means "stop", not "scrub" or "play".
+  const now = performance.now();
+  if (touchedWhileScrolling(e.pointerType, now, lastScrollAt)) return;
   // Touch taps may not move first.
   hoverFraction.value = fractionAt(e.clientX);
-  gesture = { startX: e.clientX, dragging: false };
+  gesture = {
+    startX: e.clientX,
+    startY: e.clientY,
+    startedAt: now,
+    live: e.pointerType === "mouse",
+    dragging: false,
+  };
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 };
 
@@ -198,13 +232,24 @@ const onPointerMove = (e: PointerEvent) => {
   hoverFraction.value = fractionAt(e.clientX);
   if (!gesture) return;
   if (!gesture.dragging) {
-    if (Math.abs(e.clientX - gesture.startX) < dragThreshold) return;
+    const kind = classifyPress(
+      e.clientX - gesture.startX,
+      e.clientY - gesture.startY,
+      e.pointerType
+    );
+    if (kind === "pending") return;
+    if (kind === "scroll") {
+      // Leave it to the list; this press neither scrubs nor plays.
+      gesture = null;
+      hoverFraction.value = null;
+      return;
+    }
     gesture.dragging = true;
   }
   // Pointer capture keeps events here, so find the row actually under it.
   const target = scrubberAt(e.clientX, e.clientY);
   // Off the rows or on one that can't play: hold the last position.
-  if (!target?.scrubAt(e.clientX)) return;
+  if (!target?.scrubAt(e.clientX, gesture.live)) return;
   if (target !== gesture.target) {
     gesture.target?.release(true);
     gesture.target = target;
@@ -212,7 +257,16 @@ const onPointerMove = (e: PointerEvent) => {
 };
 
 const onPointerUp = (e: PointerEvent) => {
-  if (gesture && !gesture.dragging && !overUnseekable.value) play(e);
+  if (gesture) {
+    if (gesture.dragging) {
+      if (!gesture.live) gesture.target?.commit();
+    } else {
+      // The list moved under the tap after all: it was a scroll. (A
+      // sideways drag can't pan the list, so it needs no such check.)
+      if (lastScrollAt > gesture.startedAt) return cancelGesture();
+      if (!overUnseekable.value) play(e);
+    }
+  }
   endGesture();
 };
 
@@ -220,6 +274,18 @@ const endGesture = () => {
   // A click seeks this row; a drag, whichever row it ended up scrubbing.
   (gesture?.target ?? scrubber).release(false);
   gesture = null;
+};
+
+/** The browser took the press over (it's scrolling): drop a previewed
+ *  position unseen. A live drag has seeked already, so keep what it did. */
+const cancelGesture = () => {
+  if (gesture && !gesture.live) {
+    gesture.target?.release(true);
+    gesture = null;
+    hoverFraction.value = null;
+    return;
+  }
+  endGesture();
 };
 </script>
 
@@ -242,7 +308,7 @@ const endGesture = () => {
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
-    @pointercancel="endGesture"
+    @pointercancel="cancelGesture"
     @pointerleave="hoverFraction = null"
   >
     <div
