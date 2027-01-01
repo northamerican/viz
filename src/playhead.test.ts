@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { PlayoutRange } from "Viz";
 import {
   acceptsReport,
   isHostHostname,
@@ -9,6 +10,8 @@ import {
   type PlayheadReport,
   type ServedPlayhead,
   resolveStreamTime,
+  skipFillerTime,
+  syncClockToHost,
   type ReceivedClock,
   type ReceivedPlayhead,
 } from "./playhead";
@@ -172,4 +175,71 @@ test("other devices with a player follow the host, else their own time", () => {
 
 test("no player and nothing resolved means nothing playing", () => {
   assert.ok(Number.isNaN(pagePosition(false, false, 0, null)));
+});
+
+const range = (
+  type: PlayoutRange["type"],
+  start: number,
+  end: number
+): PlayoutRange => ({
+  type,
+  queueItemId: type === "video" ? `v${start}` : null,
+  afterQueueItemId: null,
+  start,
+  end,
+});
+
+test("time in filler a video follows counts from that video (the host skips it)", () => {
+  const ranges = [
+    range("video", 0, 100),
+    range("filler", 100, 160),
+    range("video", 160, 400),
+  ];
+  assert.equal(skipFillerTime(ranges, 50), 50);
+  assert.equal(skipFillerTime(ranges, 110), 170);
+  assert.equal(skipFillerTime(ranges, 200), 200);
+});
+
+test("filler with no video after it airs as is", () => {
+  const ranges = [range("video", 0, 100), range("filler", 100, 160)];
+  assert.equal(skipFillerTime(ranges, 110), 110);
+});
+
+test("skipping filler never goes past the end of the stream", () => {
+  const ranges = [range("filler", 0, 60), range("video", 60, 70)];
+  assert.equal(skipFillerTime(ranges, 30), 70);
+});
+
+test("consecutive skippable filler runs are all skipped", () => {
+  const ranges = [
+    range("filler", 0, 20),
+    range("video", 20, 25),
+    range("filler", 25, 60),
+    range("video", 60, 200),
+  ];
+  // 15 s into the first filler → 15 s past the first video's start → in the
+  // second filler, 10 s in → 10 s into the last video.
+  assert.equal(skipFillerTime(ranges, 15), 70);
+});
+
+test("the clock catches up to a playing host, never moves back", () => {
+  const h = {
+    sessionId: "s",
+    time: 200,
+    paused: false,
+    gone: false,
+    ageMs: 2000,
+  };
+  assert.equal(syncClockToHost(100, "s", h), 202);
+  assert.equal(syncClockToHost(300, "s", h), 300);
+  assert.equal(syncClockToHost(100, "s", { ...h, paused: true }), 100);
+  assert.equal(syncClockToHost(100, "s", { ...h, gone: true }), 100);
+  assert.equal(syncClockToHost(100, "other", h), 100);
+  assert.equal(syncClockToHost(100, "s", { ...h, ageMs: 400_000 }), 100);
+  assert.equal(syncClockToHost(100, "s", null), 100);
+});
+
+test("time outside skippable filler is left alone, even past the listed end", () => {
+  const ranges = [range("video", 0, 100)];
+  assert.equal(skipFillerTime(ranges, 130), 130);
 });

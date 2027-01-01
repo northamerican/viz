@@ -1,7 +1,9 @@
 import type { PlayoutEntry, PlayoutSession, QueueItem, Video } from "Viz";
 import { QueuesDb } from "./db/QueuesDb";
 import { VideosDb } from "./db/VideosDb";
-import { PlayoutDb } from "./db/PlayoutDb";
+import { PlayoutDb, summarize } from "./db/PlayoutDb";
+import { getHostPlayhead } from "./hostPlayhead";
+import { skipFillerTime, syncClockToHost } from "../playhead";
 import {
   clockMaxCatchUpMs,
   fillerMidVideoKeepAliveMs,
@@ -148,9 +150,14 @@ async function doPublish() {
     Math.max(0, now - session.clockAt),
     clockMaxCatchUpMs
   );
+  const previousClock = session.clock;
   session.clock += elapsedMs / 1000;
+  // The host skips filler once a video follows it; the clock does too, and
+  // catches up to a playing host, so pages reading the clock stay on the TV.
+  session.clock = syncClockToHost(session.clock, session.id, getHostPlayhead());
+  session.clock = skipFillerTime(summarize(session).ranges, session.clock);
   session.clockAt = now;
-  let changed = elapsedMs > 0;
+  let changed = session.clock !== previousClock;
 
   /**
    * Next real segment in queue order: more of the current item, else the start

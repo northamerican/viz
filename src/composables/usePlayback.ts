@@ -1,6 +1,11 @@
 import { ref, computed, watch, onScopeDispose } from "vue";
 import { store } from "../store";
-import { isHostHostname, pagePosition, resolveStreamTime } from "../playhead";
+import {
+  isHostHostname,
+  pagePosition,
+  resolveStreamTime,
+  skipFillerTime,
+} from "../playhead";
 import { isRemote, sendControl, toggleTv, tvShowsPlaying } from "../tvControl";
 
 const timeEvents = ["loadeddata", "timeupdate", "durationchange", "progress"];
@@ -20,19 +25,25 @@ export function usePlayback() {
   const isHost = isHostHostname(location.hostname);
   const now = ref(Date.now());
   const nowTimer = setInterval(() => (now.value = Date.now()), 1000);
+  // Extrapolated time skips filler the way the host does, so it doesn't fall
+  // behind the TV by each skipped filler run.
+  const resolvedTime = () => {
+    const time = resolveStreamTime(
+      store.playout?.sessionId ?? null,
+      store.hostPlayhead,
+      store.clock,
+      now.value
+    );
+    return time === null
+      ? null
+      : skipFillerTime(store.playout?.ranges ?? [], time);
+  };
   const positionTime = computed(() =>
     pagePosition(
       isHost,
       !!store.videoEl,
       ownTime.value,
-      isHost && store.videoEl
-        ? null
-        : resolveStreamTime(
-            store.playout?.sessionId ?? null,
-            store.hostPlayhead,
-            store.clock,
-            now.value
-          )
+      isHost && store.videoEl ? null : resolvedTime()
     )
   );
 

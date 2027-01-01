@@ -1,3 +1,5 @@
+import type { PlayoutRange } from "Viz";
+
 /** What the host page (the one driving AirPlay) says it's playing. */
 export type PlayheadReport = {
   /** Which host tab sent it (several can be open). */
@@ -54,6 +56,47 @@ export function resolveStreamTime(
     return clock.time + elapsedMs(clock, now) / 1000;
 
   return null;
+}
+
+/**
+ * Stream time as the host plays it: the host skips filler once a video
+ * follows it (useStreamGuards), so time that would fall in such filler runs
+ * on from that video's start instead. Filler with nothing after it (standby)
+ * airs as is. Never past the end of what's listed.
+ */
+export function skipFillerTime(ranges: PlayoutRange[], time: number) {
+  let skipped = false;
+  for (let i = 0; i < ranges.length; i++) {
+    const { type, start, end } = ranges[i];
+    if (type !== "filler" || time < start || time >= end) continue;
+    const next = ranges.slice(i + 1).find((range) => range.type === "video");
+    if (!next) break;
+    time = next.start + (time - start);
+    skipped = true;
+    i = ranges.indexOf(next) - 1; // the new time may land in later filler
+  }
+  return skipped ? Math.min(time, ranges.at(-1)!.end) : time;
+}
+
+/**
+ * The server's channel clock, caught up to a playing host (which skips
+ * filler, so runs ahead of a clock that doesn't). Only forward: moving the
+ * clock back would stop the playlist growing, which Safari doesn't survive.
+ */
+export function syncClockToHost(
+  clock: number,
+  sessionId: string,
+  host: Omit<ServedPlayhead, "tabId"> | null
+) {
+  if (
+    !host ||
+    host.sessionId !== sessionId ||
+    host.gone ||
+    host.paused ||
+    host.ageMs >= hostReportMaxAgeMs
+  )
+    return clock;
+  return Math.max(clock, host.time + host.ageMs / 1000);
 }
 
 /** The host page is opened on the machine running the server. */
