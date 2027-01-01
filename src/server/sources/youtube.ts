@@ -152,7 +152,7 @@ const searchVideos = async (query: string): Promise<VideoResult[]> => {
       }
     );
   });
-  return parseSearchResults(JSON.parse(stdout));
+  return parseSearchResults(JSON.parse(stdout), { query });
 };
 
 const downloadVideo: DownloadVideo = async ({ videoId, url }) => {
