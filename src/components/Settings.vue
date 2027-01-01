@@ -93,12 +93,16 @@ const deleteVideos = async () => {
           <h3 class="text-xs font-semibold tracking-wide text-muted uppercase">
             Downloads
           </h3>
-          <USwitch
-            :model-value="!!store.settings.downloadQueueItems"
+          <UFormField
             label="Download queue items"
             description="Fetch and encode videos as tracks are queued."
-            @update:model-value="update('downloadQueueItems', $event)"
-          />
+            orientation="horizontal"
+          >
+            <USwitch
+              :model-value="!!store.settings.downloadQueueItems"
+              @update:model-value="update('downloadQueueItems', $event)"
+            />
+          </UFormField>
           <UFormField
             label="Maximum video quality"
             orientation="horizontal"
