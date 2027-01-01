@@ -69,6 +69,8 @@ export function summarize(session: PlayoutSession): PlayoutSummary {
       afterQueueItemId: entry.type === "filler" ? lastVideoQueueItemId : null,
       start,
       end: time,
+      // TODO(task 2): carry entry.videoOffset.
+      videoOffset: 0,
     };
     if (entry.type === "video") lastVideoQueueItemId = entry.queueItemId;
     return range;

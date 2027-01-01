@@ -8,7 +8,14 @@ const range = (
   start: number,
   end: number,
   type: PlayoutRange["type"] = "video"
-): PlayoutRange => ({ type, queueItemId, afterQueueItemId: null, start, end });
+): PlayoutRange => ({
+  type,
+  queueItemId,
+  afterQueueItemId: null,
+  start,
+  end,
+  videoOffset: 0,
+});
 
 const item = (
   id: string,

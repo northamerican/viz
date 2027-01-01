@@ -187,6 +187,7 @@ const range = (
   afterQueueItemId: null,
   start,
   end,
+  videoOffset: 0,
 });
 
 test("time in filler a video follows counts from that video (the host skips it)", () => {

@@ -79,7 +79,30 @@ declare module "Viz" {
     loopLength?: number;
     durations: number[];
     startedAt: number;
+    /** Video only: seconds of the video before this run's first segment (a mid-song start). Absent means 0. */
+    videoOffset?: number;
   };
+
+  /** Where a queue left off: a song and the seconds into its video. */
+  export type QueuePlayhead = {
+    queueItemId: string;
+    videoId: string;
+    /** Seconds into the video. */
+    time: number;
+  };
+
+  /** Where a new session's first song begins, when not at segment 0. */
+  export type SessionStart = {
+    queueItemId: string;
+    videoId: string;
+    segment: number;
+  };
+
+  /** Where a queue starts when it becomes the active one. */
+  export type QueueStart =
+    | { from: "playhead" }
+    | { from: "top" }
+    | { from: "item"; queueItemId: string };
 
   export type PlayoutSession = {
     id: string;
@@ -93,6 +116,8 @@ declare module "Viz" {
     clock?: number;
     /** When clock was last advanced (ms). */
     clockAt?: number;
+    /** The first song starts at this segment instead of 0. */
+    startAt?: SessionStart | null;
     /** Stream ended (#EXT-X-ENDLIST) after a long idle; a new session starts on the next video. */
     offAir: boolean;
   };
@@ -104,6 +129,8 @@ declare module "Viz" {
     afterQueueItemId: string | null;
     start: number;
     end: number;
+    /** Video only: seconds of the video before this range (0 for filler). */
+    videoOffset: number;
   };
 
   export type PlayoutSummary = {
@@ -197,6 +224,8 @@ declare module "Viz" {
     startTime: number;
     items: QueueItem[];
     playlists: QueuePlaylistReference[];
+    /** Where this queue left off; null or absent means the top. */
+    playhead?: QueuePlayhead | null;
   };
 
   export type QueueWithVideos = Queue & {
