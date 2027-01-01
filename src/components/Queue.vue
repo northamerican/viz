@@ -170,6 +170,13 @@ const closeQueueItemDialog = () => {
 
 const queueItemActionsMenuOptions = (queueItem: QueueItem) => [
   {
+    action: () => playQueue({ from: "item", queueItemId: queueItem.id }),
+    label: "Play from here",
+    icon: "i-lucide-play",
+    disabled:
+      queueItem.removed || !!(queueItem.error || queueItem.video?.error),
+  },
+  {
     action: () => downloadVideo(queueItem),
     label: "Get Video",
     icon: "i-lucide-download",
@@ -299,6 +306,11 @@ onMounted(() => {
         :icon="itemTypeIcon(item.type)"
         :actions="queueItemActionsMenuOptions(item)"
         :queue-active="props.queue.active"
+        :resume-at="
+          !props.queue.active && props.queue.playhead?.queueItemId === item.id
+            ? props.queue.playhead.time
+            : undefined
+        "
         :is-current="currentQueueItem === item"
         :get-current-time="getCurrentTime"
         :seekable-end="seekableEnd"

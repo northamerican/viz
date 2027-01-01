@@ -45,6 +45,8 @@ const props = defineProps<{
   icon: string;
   actions: InstanceType<typeof ActionsMenu>["$props"]["options"];
   queueActive: boolean;
+  /** Seconds into the song where this (inactive) queue resumes. */
+  resumeAt?: number;
   isCurrent: boolean;
   /** Playhead (stream time). Only the current row reads it. */
   getCurrentTime: () => number;
@@ -346,6 +348,9 @@ const cancelGesture = () => {
           </UTooltip>
         </span>
       </div>
+      <span v-if="resumeAt !== undefined" class="block text-xs text-muted">
+        Resumes here · {{ formatDuration(resumeAt) }}
+      </span>
       <span
         v-if="!isInterstitial"
         class="track-artists"
