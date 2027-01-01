@@ -64,9 +64,12 @@ const ranges = computed(() =>
     : []
 );
 
+// A song resumed mid-way starts at its first range's videoOffset.
+const firstOffset = computed(() => ranges.value[0]?.videoOffset ?? 0);
+
 /** Stream time → item time (clamped to the item's released part). */
 const toItemTime = (streamTime: number) => {
-  let elapsed = 0;
+  let elapsed = firstOffset.value;
   for (const { start, end } of ranges.value) {
     if (streamTime < start) return elapsed;
     if (streamTime < end) return elapsed + streamTime - start;
@@ -75,9 +78,10 @@ const toItemTime = (streamTime: number) => {
   return elapsed;
 };
 
-/** Item time → stream time, or undefined if not released yet. */
+/** Item time → stream time, or undefined if not released yet (or before the resumed start). */
 const toStreamTime = (itemTime: number) => {
-  let remaining = itemTime;
+  let remaining = itemTime - firstOffset.value;
+  if (remaining < 0) return undefined;
   for (const { start, end } of ranges.value) {
     if (remaining <= end - start) return start + remaining;
     remaining -= end - start;

@@ -6,4 +6,6 @@ declare global {
   /** Latest host playhead report (server only, in memory). */
   var vizHostPlayhead:
     { report: PlayheadReport; receivedAt: number } | undefined;
+  /** Serializes playout work (publish ticks, session switches) across module instances. */
+  var vizPlayoutChain: Promise<void>;
 }

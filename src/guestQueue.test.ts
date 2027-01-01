@@ -153,3 +153,20 @@ test("after skipping back, songs that come up again aren't also listed as played
     ["b"]
   );
 });
+
+test("progress of a song resumed mid-way starts at its video offset", () => {
+  const resumed: PlayoutRange[] = [
+    {
+      type: "video",
+      queueItemId: "b",
+      start: 0,
+      end: 10,
+      videoOffset: 12,
+      afterQueueItemId: null,
+    },
+  ];
+  assert.deepEqual(itemProgress(resumed, "b", 4, 60), {
+    elapsed: 16,
+    duration: 60,
+  });
+});

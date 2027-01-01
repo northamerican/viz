@@ -1,7 +1,10 @@
-import type { PlayoutSession, PlayoutSummary, PlayoutRange } from "Viz";
+import type { PlayoutSession, PlayoutSummary, SessionStart } from "Viz";
 import { v4 as uuidv4 } from "uuid";
 import { playoutDbName } from "../consts";
 import { VizEventPreset } from "./adapters/VizEventAdapter";
+import { summarize } from "../playoutSummary";
+
+export { summarize };
 
 type PlayoutDbType = {
   session: PlayoutSession;
@@ -9,7 +12,8 @@ type PlayoutDbType = {
 
 const newSession = (
   queueId: string | null,
-  cursorQueueItemId: string | null = null
+  cursorQueueItemId: string | null = null,
+  startAt: SessionStart | null = null
 ): PlayoutSession => ({
   id: uuidv4(),
   queueId,
@@ -19,6 +23,7 @@ const newSession = (
   lastAppendAt: Date.now(),
   clock: 0,
   clockAt: Date.now(),
+  startAt,
   offAir: false,
 });
 
@@ -41,13 +46,17 @@ export const PlayoutDb = {
     return playoutDb.data.session;
   },
 
-  /** Start a fresh stream. cursorQueueItemId: last item already aired (off-air restart). */
+  /**
+   * Start a fresh stream. cursorQueueItemId: last item already aired (off-air
+   * restart). startAt: begin the first song partway in.
+   */
   async resetSession(
     queueId: string | null,
-    cursorQueueItemId: string | null = null
+    cursorQueueItemId: string | null = null,
+    startAt: SessionStart | null = null
   ) {
     await playoutDb.read();
-    playoutDb.data.session = newSession(queueId, cursorQueueItemId);
+    playoutDb.data.session = newSession(queueId, cursorQueueItemId, startAt);
     await playoutDb.write();
     return playoutDb.data.session;
   },
@@ -56,25 +65,3 @@ export const PlayoutDb = {
     return summarize(this.session);
   },
 };
-
-export function summarize(session: PlayoutSession): PlayoutSummary {
-  let time = 0;
-  let lastVideoQueueItemId: string | null = null;
-  const ranges = session.entries.map((entry): PlayoutRange => {
-    const start = time;
-    time += entry.durations.reduce((total, d) => total + d, 0);
-    const range: PlayoutRange = {
-      type: entry.type,
-      queueItemId: entry.queueItemId,
-      afterQueueItemId: entry.type === "filler" ? lastVideoQueueItemId : null,
-      start,
-      end: time,
-      // TODO(task 2): carry entry.videoOffset.
-      videoOffset: 0,
-    };
-    if (entry.type === "video") lastVideoQueueItemId = entry.queueItemId;
-    return range;
-  });
-
-  return { sessionId: session.id, offAir: session.offAir, ranges };
-}

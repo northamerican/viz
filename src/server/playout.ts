@@ -1,7 +1,9 @@
 import type { PlayoutEntry, PlayoutSession, QueueItem, Video } from "Viz";
 import { QueuesDb } from "./db/QueuesDb";
 import { VideosDb } from "./db/VideosDb";
-import { PlayoutDb, summarize } from "./db/PlayoutDb";
+import { PlayoutDb } from "./db/PlayoutDb";
+import { summarize } from "./playoutSummary";
+import { listedSegments } from "./playoutSegments";
 import { getHostPlayhead } from "./hostPlayhead";
 import { skipFillerTime, syncClockToHost } from "../playhead";
 import {
@@ -15,16 +17,6 @@ type Slot = { item: QueueItem; video: Video | null };
 
 const isSkippable = ({ item, video }: Slot) =>
   item.removed || !!item.error || !!video?.error;
-
-const publishedCount = (session: PlayoutSession, { item, video }: Slot) =>
-  session.entries
-    .filter(
-      (entry) =>
-        entry.type === "video" &&
-        entry.queueItemId === item.id &&
-        entry.videoId === video?.id
-    )
-    .reduce((count, entry) => count + entry.durations.length, 0);
 
 /** First queue item after the cursor that can still air (ready or not). */
 const nextCandidate = (session: PlayoutSession, slots: Slot[]) => {
@@ -45,8 +37,8 @@ const timelineEnd = (session: PlayoutSession) =>
 
 /** Append the slot's next encoded segment. Returns its duration, or 0 if none yet. */
 function appendVideoSegment(session: PlayoutSession, slot: Slot, now: number) {
-  const published = publishedCount(session, slot);
-  const duration = slot.video.segmentDurations[published];
+  const listed = listedSegments(session, slot);
+  const duration = slot.video.segmentDurations[listed];
   if (duration === undefined) return 0;
 
   const last = session.entries.at(-1);
@@ -62,9 +54,12 @@ function appendVideoSegment(session: PlayoutSession, slot: Slot, now: number) {
       type: "video",
       queueItemId: slot.item.id,
       videoId: slot.video.id,
-      firstSegment: published,
+      firstSegment: listed,
       durations: [duration],
       startedAt: now,
+      videoOffset: slot.video.segmentDurations
+        .slice(0, listed)
+        .reduce((total, d) => total + d, 0),
     });
   }
   return duration;
@@ -128,7 +123,7 @@ async function doPublish() {
     const cursorHasMore =
       cursor &&
       !isSkippable(cursor) &&
-      cursor.video?.segmentDurations.length > publishedCount(session, cursor);
+      cursor.video?.segmentDurations.length > listedSegments(session, cursor);
     if (!cursorHasMore && !hasSegments(nextCandidate(session, slots))) return;
     // The new stream starts after the last aired item; an item cut off
     // mid-video (rare) is replayed from its start.
@@ -177,7 +172,7 @@ async function doPublish() {
       const duration = appendVideoSegment(session, cursor, now);
       if (duration) return duration;
       if (!cursor.video.downloaded) {
-        midVideo = publishedCount(session, cursor) > 0;
+        midVideo = listedSegments(session, cursor) > 0;
         return 0; // wait for more of the current item
       }
     }
@@ -217,11 +212,21 @@ async function doPublish() {
   if (changed) await PlayoutDb.write();
 }
 
-let queue = Promise.resolve();
+// On globalThis: telefunc handlers and the HTTP server load separate instances
+// of this module, and both must run on the same chain.
+globalThis.vizPlayoutChain ??= Promise.resolve();
+
+/** Run `work` after everything already queued, and before anything queued later. */
+export function withPlayout<T>(work: () => Promise<T>): Promise<T> {
+  const run = globalThis.vizPlayoutChain.then(work);
+  globalThis.vizPlayoutChain = run.then(
+    () => {},
+    (e) => console.error("Playout work failed:", e)
+  );
+  return run;
+}
 
 /** Advance the stream timeline. Serialized so concurrent playlist requests can't interleave. */
 export function publish() {
-  const run = queue.then(doPublish);
-  queue = run.catch((e) => console.error("Playout publish failed:", e));
-  return run;
+  return withPlayout(doPublish);
 }

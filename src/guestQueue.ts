@@ -4,7 +4,8 @@ import type { PlayoutRange, QueueItemWithVideo } from "Viz";
  * How far into an item the playhead is. An item can air as several video
  * ranges (filler spliced in while it encodes), so time is counted across its
  * own ranges only. Duration is the video's, or what's released if longer
- * (still encoding).
+ * (still encoding). A song resumed mid-way starts at its first range's
+ * videoOffset.
  */
 export function itemProgress(
   ranges: PlayoutRange[],
@@ -12,15 +13,21 @@ export function itemProgress(
   time: number,
   videoDuration: number
 ) {
+  let firstOffset: number | undefined;
   let elapsed = 0;
   let released = 0;
-  for (const { type, queueItemId: id, start, end } of ranges) {
+  for (const { type, queueItemId: id, start, end, videoOffset } of ranges) {
     if (type !== "video" || id !== queueItemId) continue;
+    firstOffset ??= videoOffset;
     released += end - start;
     if (time >= end) elapsed += end - start;
     else if (time > start) elapsed += time - start;
   }
-  return { elapsed, duration: Math.max(videoDuration, released) };
+  const offset = firstOffset ?? 0;
+  return {
+    elapsed: offset + elapsed,
+    duration: Math.max(videoDuration, offset + released),
+  };
 }
 
 /** Songs that will air (interstitials air too, but aren't songs). */
