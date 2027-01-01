@@ -8,7 +8,7 @@ Live music video streams for spotify and youtube playlists.
 - The `postinstall` step downloads the `yt-dlp` binary into `node_modules/youtube-dl-exec/bin` and applies the patches in `patches/`
 
 ## Usage
-- Run `npm run server`
+- Run `npm run dev`
 - Open `http://127.0.0.1:1989` in Safari on the machine running the server (required for sign-in, see Config)
 - Stream via AirPlay using Safari. Stream URLs use the machine's LAN address
   (printed at startup), because AirPlay receivers fetch the stream themselves.
@@ -18,7 +18,7 @@ Live music video streams for spotify and youtube playlists.
 ## Production
 - Run `npm run prod`: builds the pages, then starts the server serving them
   (faster page loads, especially for guests on phones). Same URLs and logs as
-  `npm run server`, but code changes need another `npm run prod`.
+  `npm run dev`, but code changes need another `npm run prod`.
 - Downloaded videos live in `media/hls/`.
 
 ## Demo
@@ -51,14 +51,14 @@ Video downloads shell out to [yt-dlp](https://github.com/yt-dlp/yt-dlp) via
   `node node_modules/youtube-dl-exec/scripts/postinstall.js`) to fetch the newest binary.
   Run `./node_modules/youtube-dl-exec/bin/yt-dlp --version` to check it.
 - On macOS, reading Safari's cookies requires Full Disk Access. Grant it to the terminal
-  (or editor) that runs `npm run server`, otherwise yt-dlp fails with
+  (or editor) that runs `npm run dev`, otherwise yt-dlp fails with
   `Operation not permitted: .../Cookies.binarycookies`.
 
 ## Troubleshooting
 - AirPlay shows a blank screen with a time bar that never advances (while the same stream
   plays in Safari) — Apple TV only accepts HLS with AAC audio at 48 kHz or lower, and it
   requires the `#EXTINF` comma that Safari tolerates.
-- If it still spins, the receiver can't reach the stream. Run `npm run server -- --requests` and
+- If it still spins, the receiver can't reach the stream. Run `npm run dev -- --requests` and
   watch for `/m3u8` requests from the Apple TV's IP; media URLs use the LAN address even when
   the page is open at `127.0.0.1`, since AirPlay receivers fetch the stream themselves.
 - `.../youtube-dl-exec/bin/yt-dlp: No such file or directory` — the binary wasn't

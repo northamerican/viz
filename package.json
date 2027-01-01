@@ -5,9 +5,9 @@
   "license": "compluter school of gabagool",
   "type": "module",
   "scripts": {
-    "server": "tsx --env-file .env ./src/server/server.ts",
+    "dev": "tsx --env-file .env ./src/server/server.ts",
     "prod": "npm run build && NODE_ENV=production tsx --env-file .env ./src/server/server.ts",
-    "server-inspect": "tsx --inspect-brk --env-file .env ./src/server/server.ts",
+    "dev-inspect": "tsx --inspect-brk --env-file .env ./src/server/server.ts",
     "build": "vue-tsc && vite build",
     "preview": "vite preview",
     "lint": "eslint src --ext .ts,.vue --fix src",

@@ -111,7 +111,7 @@
 - [ ] **Step 1:** In `usePlayback`, add `positionTime`: on the host page, `currentVideoTime`; otherwise `resolveStreamTime(store.playout?.sessionId ?? null, store.hostPlayhead, store.clock, now.value) ?? currentVideoTime`, where `now` is a ref updated every 1000 ms (interval cleared in `onScopeDispose`). Use `positionTime` in `currentRange`, and return it. Keep `currentVideoTime` for seeking/controls.
 - [ ] **Step 2:** `VideoPlayer.vue`: only the filler branch shows "Filler between videos"; a track with no artists shows an empty line. Do this by having `nowPlaying` return `artists: "Filler between videos"` for filler and the template render `nowPlaying.artists` as is.
 - [ ] **Step 3:** `npm test` and `npx vue-tsc --noEmit`. Expected: tests pass, no new errors.
-- [ ] **Step 4:** Manual check with `npm run server`, host Safari at `http://127.0.0.1:1989` playing, iPhone at `http://192.168.68.112:1989`:
+- [ ] **Step 4:** Manual check with `npm run dev`, host Safari at `http://127.0.0.1:1989` playing, iPhone at `http://192.168.68.112:1989`:
   - iPhone, without pressing play, shows the same song as the host.
   - Host jumps back two songs → iPhone title and queue highlight follow within ~2 s.
   - Host closes its tab → iPhone falls back to the live song from the clock.
