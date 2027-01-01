@@ -288,7 +288,7 @@ onUnmounted(() => clearInterval(newTracksTimer));
           :ui="{ label: 'max-sm:hidden' }"
           @click="clearConfirmOpen = true"
         />
-        <UButton icon="i-lucide-play" label="Play" @click="playQueue" />
+        <UButton icon="i-lucide-play" label="Play Queue" @click="playQueue" />
       </div>
     </template>
   </PanelHeader>
