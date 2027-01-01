@@ -35,7 +35,11 @@ import { store } from "../store";
 import { formatDuration, trackArtistsJoin } from "../helpers";
 import ListItem from "./ListItem.vue";
 import ActionsMenu from "./ActionsMenu.vue";
-import { classifyPress, touchedWhileScrolling } from "../scrubGesture";
+import {
+  canScrubRow,
+  classifyPress,
+  touchedWhileScrolling,
+} from "../scrubGesture";
 
 // One queue item. Its background doubles as a seeker over the item's own time
 // (0 → its duration): drag across the row to scrub, click to play it. A drag
@@ -244,10 +248,17 @@ const onPointerMove = (e: PointerEvent) => {
       hoverFraction.value = null;
       return;
     }
+    if (!canScrubRow(e.pointerType, props.isCurrent)) {
+      // Sideways on a row that isn't playing, on touch: nothing to do.
+      gesture = null;
+      hoverFraction.value = null;
+      return;
+    }
     gesture.dragging = true;
   }
-  // Pointer capture keeps events here, so find the row actually under it.
-  const target = scrubberAt(e.clientX, e.clientY);
+  // Pointer capture keeps events here, so find the row actually under it. On
+  // touch the drag stays on this (the playing) row, wherever the finger goes.
+  const target = gesture.live ? scrubberAt(e.clientX, e.clientY) : scrubber;
   // Off the rows or on one that can't play: hold the last position.
   if (!target?.scrubAt(e.clientX, gesture.live)) return;
   if (target !== gesture.target) {
@@ -259,7 +270,11 @@ const onPointerMove = (e: PointerEvent) => {
 const onPointerUp = (e: PointerEvent) => {
   if (gesture) {
     if (gesture.dragging) {
-      if (!gesture.live) gesture.target?.commit();
+      if (!gesture.live) {
+        // The song moved on mid-drag: don't jump back to it.
+        if (!props.isCurrent) return cancelGesture();
+        gesture.target?.commit();
+      }
     } else {
       // The list moved under the tap after all: it was a scroll. (A
       // sideways drag can't pan the list, so it needs no such check.)

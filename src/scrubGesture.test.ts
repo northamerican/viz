@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyPress, touchedWhileScrolling } from "./scrubGesture";
+import {
+  canScrubRow,
+  classifyPress,
+  touchedWhileScrolling,
+} from "./scrubGesture";
 
 test("a mouse press scrubs after a few px sideways, whatever the vertical", () => {
   assert.equal(classifyPress(3, 0, "mouse"), "pending");
@@ -41,4 +45,15 @@ test("a touch just after the list scrolled only stops the scroll", () => {
 
 test("a mouse click right after a wheel scroll still counts", () => {
   assert.equal(touchedWhileScrolling("mouse", 1000, 990), false);
+});
+
+test("a mouse can scrub any row", () => {
+  assert.equal(canScrubRow("mouse", true), true);
+  assert.equal(canScrubRow("mouse", false), true);
+});
+
+test("touch and pen can only scrub the playing row", () => {
+  assert.equal(canScrubRow("touch", true), true);
+  assert.equal(canScrubRow("touch", false), false);
+  assert.equal(canScrubRow("pen", false), false);
 });

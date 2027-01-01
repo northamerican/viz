@@ -35,3 +35,8 @@ export const touchedWhileScrolling = (
   now: number,
   lastScrollAt: number
 ) => pointerType !== "mouse" && now - lastScrollAt < scrollSettle;
+
+/** Whether a press can scrub a row. On touch or pen only the playing row
+ *  scrubs, so a stray drag elsewhere in the list can't jump to another song. */
+export const canScrubRow = (pointerType: string, isCurrent: boolean) =>
+  pointerType === "mouse" || isCurrent;
