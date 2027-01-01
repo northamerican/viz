@@ -21,7 +21,7 @@ import { isRemote, sendControl, sendSeek } from "../tvControl";
 import type { QueueItem } from "Viz";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { store } from "../store";
-import { trackArtistsJoin } from "../helpers";
+import { formatDuration, trackArtistsJoin } from "../helpers";
 import ListItem from "./ListItem.vue";
 import ActionsMenu from "./ActionsMenu.vue";
 
@@ -283,6 +283,11 @@ const endGesture = () => {
         v-text="trackArtistsJoin(item.track.artists)"
       />
     </div>
+    <span
+      v-if="item.video?.duration"
+      class="track-length text-xs text-muted tabular-nums"
+      v-text="formatDuration(item.video.duration)"
+    />
     <div class="actions">
       <ActionsMenu :options="actions" />
     </div>
@@ -370,7 +375,8 @@ const endGesture = () => {
   }
 }
 
-.track-type {
+.track-type,
+.track-length {
   flex: none;
 }
 
