@@ -17,7 +17,7 @@ import {
   onGetVideo,
   onDownloadVideo,
   onRemoveQueueItem,
-  onPlayQueue,
+  onActivateQueue,
   onUpdateQueueFromPlaylists,
   onDownloadQueue,
   onClearQueue,
@@ -112,7 +112,9 @@ const removeItem = async (queueItem: QueueItem) => {
 
 const playQueue = async () => {
   // New stream session: the player's src changes to the new session's URL.
-  store.playout = await onPlayQueue(props.queue.id);
+  store.playout = await onActivateQueue(props.queue.id, {
+    from: "top",
+  });
   if (isRemote) {
     sendControl({ action: "restart" });
     return;

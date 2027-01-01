@@ -1,4 +1,4 @@
-import type { QueueItem, QueuePlaylistReference } from "Viz";
+import type { QueueItem, QueuePlaylistReference, QueueStart } from "Viz";
 import { SettingsDb } from "../server/db/SettingsDb";
 import { QueuesDb } from "../server/db/QueuesDb";
 import { PlayoutDb } from "../server/db/PlayoutDb";
@@ -7,6 +7,7 @@ import {
   serialized,
   withInterstitials,
 } from "../server/queueInterstitials";
+import { activateQueue } from "../server/queueSwitch";
 import { downloadQueue, getQueueItemVideo } from "../server/queueDownloader";
 
 export async function onGetVideo(queueItem: QueueItem) {
@@ -41,11 +42,9 @@ export async function onClearQueue(queueId: string) {
   return PlayoutDb.summary;
 }
 
-/** Restart the stream from the top of the queue (new session → clients reload). */
-export async function onPlayQueue(queueId: string) {
-  await QueuesDb.playQueue(queueId);
-  await PlayoutDb.resetSession(queueId);
-  return PlayoutDb.summary;
+/** Make a queue the active one and start a new stream session (clients reload). */
+export async function onActivateQueue(queueId: string, start: QueueStart) {
+  return activateQueue(queueId, start);
 }
 
 export async function onUpdatePlaylistReference(

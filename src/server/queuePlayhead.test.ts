@@ -4,10 +4,18 @@ import type {
   PlayoutEntry,
   PlayoutSession,
   QueueItem,
+  Queue,
   QueuePlayhead,
   Video,
 } from "Viz";
-import { playheadAt, resumePoint, segmentAt } from "./queuePlayhead";
+import {
+  playheadAt,
+  resumePoint,
+  segmentAt,
+  sessionStart,
+  tvStreamTime,
+} from "./queuePlayhead";
+import type { ServedPlayhead } from "../playhead";
 
 const item = (id: string, props: Partial<QueueItem> = {}): QueueItem =>
   ({
@@ -209,4 +217,72 @@ test("resumePoint with no playhead, or a song not in the queue, starts at the to
   };
   assert.deepEqual(resumePoint(items(), null, getVideo), top);
   assert.deepEqual(resumePoint(items(), playhead("zzz", 5), getVideo), top);
+});
+
+const hostReport = (props: Partial<ServedPlayhead> = {}): ServedPlayhead => ({
+  tabId: "t",
+  sessionId: "s",
+  time: 40,
+  paused: false,
+  gone: false,
+  ageMs: 0,
+  ...props,
+});
+
+test("tvStreamTime follows a host report for this session", () => {
+  const s = session([videoEntry("a", [6, 6])]);
+  assert.equal(tvStreamTime(s, hostReport({ time: 40, ageMs: 2000 }), 1e6), 42);
+});
+
+test("tvStreamTime uses the channel clock when the host reports another session", () => {
+  const now = 1e6;
+  const s = {
+    ...session([videoEntry("a", [6, 6])]),
+    clock: 100,
+    clockAt: now - 3000,
+  } as PlayoutSession;
+  assert.equal(tvStreamTime(s, hostReport({ sessionId: "other" }), now), 103);
+});
+
+test("tvStreamTime holds a paused host at its time", () => {
+  const s = session([videoEntry("a", [6, 6])]);
+  assert.equal(
+    tvStreamTime(s, hostReport({ paused: true, ageMs: 60000 }), 1e6),
+    40
+  );
+});
+
+test("tvStreamTime is null with neither host nor clock", () => {
+  assert.equal(tvStreamTime(session([videoEntry("a", [6])]), null, 1e6), null);
+});
+
+test("sessionStart from an item puts the cursor on the item before it", () => {
+  const queue = { items: [item("a"), item("b"), item("c")] } as Queue;
+  assert.deepEqual(
+    sessionStart(queue, { from: "item", queueItemId: "b" }, getVideo),
+    { cursorQueueItemId: "a", startAt: null }
+  );
+  assert.deepEqual(
+    sessionStart(queue, { from: "item", queueItemId: "a" }, getVideo),
+    { cursorQueueItemId: null, startAt: null }
+  );
+});
+
+test("sessionStart from the top has no cursor and no start", () => {
+  const queue = { items: [item("a")] } as Queue;
+  assert.deepEqual(sessionStart(queue, { from: "top" }, getVideo), {
+    cursorQueueItemId: null,
+    startAt: null,
+  });
+});
+
+test("sessionStart from the playhead resumes the saved song", () => {
+  const queue = {
+    items: [item("a"), item("b")],
+    playhead: { queueItemId: "b", videoId: "vb", time: 7 },
+  } as Queue;
+  assert.deepEqual(sessionStart(queue, { from: "playhead" }, getVideo), {
+    cursorQueueItemId: "a",
+    startAt: { queueItemId: "b", videoId: "vb", segment: 1 },
+  });
 });

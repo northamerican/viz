@@ -1,11 +1,16 @@
 import type {
   PlayoutEntry,
   PlayoutSession,
+  Queue,
   QueueItem,
   QueuePlayhead,
+  QueueStart,
   SessionStart,
   Video,
 } from "Viz";
+import { skipFillerTime, resolveStreamTime } from "../playhead";
+import type { ServedPlayhead } from "../playhead";
+import { summarize } from "./playoutSummary";
 
 // Pure helpers: types only, no db imports (those open the data files at import).
 
@@ -105,5 +110,50 @@ export function resumePoint(
   return {
     cursorQueueItemId: prev,
     startAt: { queueItemId: item.id, videoId: item.videoId, segment },
+  };
+}
+
+/**
+ * Stream time of what's on the TV now: the host's report if it's current,
+ * else the channel clock, as the host page would play it (filler skipped).
+ * Null when neither is known.
+ */
+export function tvStreamTime(
+  session: PlayoutSession,
+  host: ServedPlayhead | null,
+  now: number
+): number | null {
+  const clock =
+    session.clock !== undefined && session.clockAt !== undefined
+      ? {
+          sessionId: session.id,
+          time: session.clock,
+          ageMs: now - session.clockAt,
+          receivedAt: now,
+        }
+      : null;
+  const time = resolveStreamTime(
+    session.id,
+    host && { ...host, receivedAt: now },
+    clock,
+    now
+  );
+  if (time === null) return null;
+  return skipFillerTime(summarize(session).ranges, time);
+}
+
+/** Where a session for `queue` begins, given where it should start from. */
+export function sessionStart(
+  queue: Queue,
+  start: QueueStart,
+  getVideo: GetVideo
+): ResumePoint {
+  if (start.from === "playhead")
+    return resumePoint(queue.items, queue.playhead ?? null, getVideo);
+  if (start.from === "top") return { cursorQueueItemId: null, startAt: null };
+  const index = queue.items.findIndex((item) => item.id === start.queueItemId);
+  return {
+    cursorQueueItemId: queue.items[index - 1]?.id ?? null,
+    startAt: null,
   };
 }

@@ -2,6 +2,7 @@ import { queuesDbName } from "../consts";
 import type {
   Queue,
   QueueItem,
+  QueuePlayhead,
   QueuePlaylistReference,
   QueueWithVideos,
   NewQueueItem,
@@ -104,6 +105,12 @@ export const QueuesDb = {
           queue.startTime = Date.now();
         }
       });
+    });
+  },
+
+  async setPlayhead(queueId: string, playhead: QueuePlayhead | null) {
+    await queuesDb.update(() => {
+      this.getQueue(queueId).playhead = playhead;
     });
   },
 
