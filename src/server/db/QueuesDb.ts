@@ -11,6 +11,7 @@ import { v4 as uuidv4 } from "uuid";
 import { VideosDb } from "./VideosDb";
 import { vizIntroQueueItem } from "./fixtures/queues";
 import { VizEventPreset } from "./adapters/VizEventAdapter";
+import { duplicateQueue, nextQueueName } from "../queueActions";
 
 type QueuesDbType = {
   queues: Queue[];
@@ -26,9 +27,20 @@ const queuesDbDefault: QueuesDbType = {
       startTime: Date.now(),
       items: queueItemsDefault(),
       playlists: [],
+      playhead: null,
     },
   ],
 };
+
+const newQueue = (name: string, active: boolean): Queue => ({
+  id: uuidv4(),
+  name,
+  active,
+  startTime: Date.now(),
+  items: queueItemsDefault(),
+  playlists: [],
+  playhead: null,
+});
 
 const queuesDb = await VizEventPreset<QueuesDbType>(
   queuesDbName,
@@ -114,20 +126,62 @@ export const QueuesDb = {
     });
   },
 
-  async clearQueue(queueId: string) {
-    const queue = this.getQueueWithVideos(queueId);
-    const videoIds = queue.items.flatMap(({ video }): string[] =>
-      video ? [video.id] : []
+  async createQueue(): Promise<Queue> {
+    const queue = newQueue(
+      nextQueueName(this.queues.map(({ name }) => name)),
+      false
     );
-
-    await VideosDb.killVideoProcesses(videoIds);
     await queuesDb.update(() => {
-      Object.assign(this.getQueue(queueId), {
-        startTime: Date.now(),
-        items: queueItemsDefault(),
-        playlists: [],
-      });
+      this.queues.push(queue);
     });
+    return queue;
+  },
+
+  async renameQueue(queueId: string, name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    await queuesDb.update(() => {
+      this.getQueue(queueId).name = trimmed;
+    });
+  },
+
+  async duplicateQueue(queueId: string): Promise<Queue> {
+    const copy = duplicateQueue(this.getQueue(queueId), uuidv4);
+    await queuesDb.update(() => {
+      this.queues.push(copy);
+    });
+    return copy;
+  },
+
+  /**
+   * Delete a queue. The playing queue can only go if it is the only one, and
+   * is then replaced by a fresh active queue (`replacedActive`), so there is
+   * always exactly one active queue.
+   */
+  async deleteQueue(queueId: string): Promise<{ replacedActive: boolean }> {
+    const queue = this.getQueue(queueId);
+    const isOnlyQueue = this.queues.length === 1;
+    if (queue.active && !isOnlyQueue) {
+      throw new Error("Can't delete the playing queue");
+    }
+
+    const activeVideoIds = new Set(
+      isOnlyQueue ? [] : this.activeQueue.items.map(({ videoId }) => videoId)
+    );
+    const videoIds = queue.items
+      .map(({ videoId }) => videoId)
+      .filter(
+        (videoId) => VideosDb.getVideo(videoId) && !activeVideoIds.has(videoId)
+      );
+    await VideosDb.killVideoProcesses([...new Set(videoIds)]);
+
+    await queuesDb.update(() => {
+      queuesDb.data.queues = this.queues.filter(({ id }) => id !== queueId);
+      if (isOnlyQueue) {
+        this.queues.push(newQueue(nextQueueName([]), true));
+      }
+    });
+    return { replacedActive: isOnlyQueue };
   },
 
   async addPlaylist(queueId: string, newPlaylist: QueuePlaylistReference) {

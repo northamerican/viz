@@ -20,7 +20,6 @@ import {
   onActivateQueue,
   onUpdateQueueFromPlaylists,
   onDownloadQueue,
-  onClearQueue,
   onUpdatePlaylistReference,
   onRemovePlaylistReference,
 } from "./Queue.telefunc";
@@ -32,7 +31,7 @@ import { newTracksInterval } from "../consts";
 import { formatDuration } from "../helpers";
 import { usePlayback } from "../composables/usePlayback";
 import { isRemote, sendControl } from "../tvControl";
-import { restartStream, stopStream } from "../player";
+import { restartStream } from "../player";
 import { PlayerId } from "../types/VizPlayer";
 
 const { currentQueueItem, currentRange, positionTime, seekableEnd } =
@@ -133,30 +132,6 @@ const downloadVideo = async (queueItem: QueueItem) => {
 
 const downloadQueue = () => {
   if (store.settings.downloadQueueItems) onDownloadQueue();
-};
-
-const clearConfirmOpen = ref(false);
-const clearing = ref(false);
-
-const confirmClearQueue = async () => {
-  clearing.value = true;
-  try {
-    await clearQueue();
-  } finally {
-    clearing.value = false;
-    clearConfirmOpen.value = false;
-  }
-};
-
-const clearQueue = async () => {
-  const { videoEl } = store;
-  store.playout = await onClearQueue(props.queue.id);
-  if (isRemote) {
-    sendControl({ action: "stop" });
-    return;
-  }
-  await nextTick();
-  stopStream(videoEl);
 };
 
 const updateQueueFromPlaylist = () =>
@@ -281,15 +256,6 @@ onUnmounted(() => clearInterval(newTracksTimer));
             @click="checkForNewTracks"
           />
         </UTooltip>
-        <UButton
-          icon="i-lucide-list-x"
-          label="Clear"
-          aria-label="Clear"
-          color="neutral"
-          variant="ghost"
-          :ui="{ label: 'max-sm:hidden' }"
-          @click="clearConfirmOpen = true"
-        />
         <UButton icon="i-lucide-play" label="Play Queue" @click="playQueue" />
       </div>
     </template>
@@ -410,31 +376,6 @@ onUnmounted(() => clearInterval(newTracksTimer));
     :item="queueItemDialogItem"
     :on-close="closeQueueItemDialog"
   />
-  <UModal
-    v-model:open="clearConfirmOpen"
-    title="Clear queue?"
-    :description="`This removes every item and playlist from “${props.queue.name}” and stops playback. It can't be undone.`"
-    :dismissible="!clearing"
-  >
-    <template #footer>
-      <div class="flex w-full justify-end gap-2">
-        <UButton
-          label="Cancel"
-          color="neutral"
-          variant="ghost"
-          :disabled="clearing"
-          @click="clearConfirmOpen = false"
-        />
-        <UButton
-          label="Clear queue"
-          icon="i-lucide-list-x"
-          color="error"
-          :loading="clearing"
-          @click="confirmClearQueue"
-        />
-      </div>
-    </template>
-  </UModal>
 </template>
 
 <style scoped>

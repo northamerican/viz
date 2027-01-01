@@ -1,7 +1,6 @@
 import type { QueueItem, QueuePlaylistReference, QueueStart } from "Viz";
 import { SettingsDb } from "../server/db/SettingsDb";
 import { QueuesDb } from "../server/db/QueuesDb";
-import { PlayoutDb } from "../server/db/PlayoutDb";
 import {
   getNewPlaylistItems,
   serialized,
@@ -34,12 +33,6 @@ export async function onDownloadQueue() {
 
 export async function onRemoveQueueItem(queueItemId: string) {
   await QueuesDb.removeItem(queueItemId);
-}
-
-export async function onClearQueue(queueId: string) {
-  await QueuesDb.clearQueue(queueId);
-  await PlayoutDb.resetSession(queueId);
-  return PlayoutDb.summary;
 }
 
 /** Make a queue the active one and start a new stream session (clients reload). */
