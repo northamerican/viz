@@ -3,6 +3,7 @@ import { QueuesDb } from "../server/db/QueuesDb";
 import { VideosDb } from "../server/db/VideosDb";
 import { PlayoutDb } from "../server/db/PlayoutDb";
 import { withPlayout } from "../server/playout";
+import { downloadQueue } from "../server/queueDownloader";
 
 // Separate module instances (telefunc vs HTTP server): read from disk first.
 const readDbs = () => Promise.all([QueuesDb.read(), VideosDb.read()]);
@@ -34,11 +35,14 @@ export async function onDeleteQueue(
   // Deleting an inactive queue doesn't touch the stream. The only queue is the
   // active one, so the queue change and the session reset go together inside
   // withPlayout: a publish tick can't run between them.
-  return withPlayout(async () => {
+  const summary = await withPlayout(async () => {
     await Promise.all([readDbs(), PlayoutDb.read()]);
     const { replacedActive } = await QueuesDb.deleteQueue(queueId);
     if (!replacedActive) return null;
     await PlayoutDb.resetSession(QueuesDb.activeQueue.id);
     return PlayoutDb.summary;
   });
+  // The replacement queue is active now; only the active queue downloads.
+  if (summary) downloadQueue();
+  return summary;
 }

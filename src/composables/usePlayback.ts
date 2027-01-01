@@ -131,7 +131,9 @@ export function usePlayback() {
     const releasedByItem = new Map<string, number>();
     for (const range of playout.ranges) {
       if (range.type !== "video" || !range.queueItemId) continue;
-      const released = releasedByItem.get(range.queueItemId) ?? 0;
+      // A mid-song start skipped the first videoOffset seconds: not unreleased.
+      const released =
+        releasedByItem.get(range.queueItemId) ?? range.videoOffset;
       releasedByItem.set(range.queueItemId, released + range.end - range.start);
     }
     const lastVideo = playout.ranges.findLast(({ type }) => type === "video");

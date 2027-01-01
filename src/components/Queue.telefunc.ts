@@ -37,7 +37,10 @@ export async function onRemoveQueueItem(queueItemId: string) {
 
 /** Make a queue the active one and start a new stream session (clients reload). */
 export async function onActivateQueue(queueId: string, start: QueueStart) {
-  return activateQueue(queueId, start);
+  const summary = await activateQueue(queueId, start);
+  // Only the active queue downloads, so the new one starts now.
+  downloadQueue();
+  return summary;
 }
 
 export async function onUpdatePlaylistReference(

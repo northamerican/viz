@@ -82,7 +82,7 @@ test("playheadAt adds the run's video offset to the time into the run", () => {
     videoEntry("a", [6, 6, 6, 6, 6]),
     videoEntry("b", [6, 6], { videoOffset: 12, firstSegment: 2 }),
   ]);
-  assert.deepEqual(playheadAt(s, 35, getVideo), {
+  assert.deepEqual(playheadAt(s, 35), {
     queueItemId: "b",
     videoId: "vb",
     time: 17,
@@ -91,7 +91,7 @@ test("playheadAt adds the run's video offset to the time into the run", () => {
 
 test("playheadAt in filler is the end of the video before it", () => {
   const s = session([videoEntry("b", [6, 6, 6]), fillerEntry([6, 6])]);
-  assert.deepEqual(playheadAt(s, 20, getVideo), {
+  assert.deepEqual(playheadAt(s, 20), {
     queueItemId: "b",
     videoId: "vb",
     time: 18,
@@ -100,7 +100,7 @@ test("playheadAt in filler is the end of the video before it", () => {
 
 test("playheadAt in filler spliced mid-video is the end of what aired", () => {
   const s = session([videoEntry("b", [6, 6]), fillerEntry([6, 6])]);
-  assert.deepEqual(playheadAt(s, 14, getVideo), {
+  assert.deepEqual(playheadAt(s, 14), {
     queueItemId: "b",
     videoId: "vb",
     time: 12,
@@ -109,22 +109,22 @@ test("playheadAt in filler spliced mid-video is the end of what aired", () => {
 
 test("playheadAt at exactly an entry's end lands in the next entry", () => {
   const s = session([videoEntry("a", [6, 6]), videoEntry("b", [6, 6])]);
-  assert.deepEqual(playheadAt(s, 12, getVideo), {
+  assert.deepEqual(playheadAt(s, 12), {
     queueItemId: "b",
     videoId: "vb",
     time: 0,
   });
-  assert.deepEqual(playheadAt(s, 11.9, getVideo)?.queueItemId, "a");
+  assert.deepEqual(playheadAt(s, 11.9)?.queueItemId, "a");
 });
 
 test("playheadAt in filler before any video, or in an empty session, is null", () => {
-  assert.equal(playheadAt(session([fillerEntry([6, 6])]), 3, getVideo), null);
-  assert.equal(playheadAt(session([]), 0, getVideo), null);
+  assert.equal(playheadAt(session([fillerEntry([6, 6])]), 3), null);
+  assert.equal(playheadAt(session([]), 0), null);
 });
 
 test("playheadAt past the end of the session is null", () => {
   const s = session([videoEntry("a", [6, 6])]);
-  assert.equal(playheadAt(s, 12, getVideo), null);
+  assert.equal(playheadAt(s, 12), null);
 });
 
 const playhead = (
@@ -230,14 +230,14 @@ const hostReport = (props: Partial<ServedPlayhead> = {}): ServedPlayhead => ({
 });
 
 test("tvStreamTime follows a host report for this session", () => {
-  const s = session([videoEntry("a", [6, 6])]);
+  const s = session([videoEntry("a", Array(10).fill(6))]);
   assert.equal(tvStreamTime(s, hostReport({ time: 40, ageMs: 2000 }), 1e6), 42);
 });
 
 test("tvStreamTime uses the channel clock when the host reports another session", () => {
   const now = 1e6;
   const s = {
-    ...session([videoEntry("a", [6, 6])]),
+    ...session([videoEntry("a", Array(20).fill(6))]),
     clock: 100,
     clockAt: now - 3000,
   } as PlayoutSession;
@@ -245,11 +245,22 @@ test("tvStreamTime uses the channel clock when the host reports another session"
 });
 
 test("tvStreamTime holds a paused host at its time", () => {
-  const s = session([videoEntry("a", [6, 6])]);
+  const s = session([videoEntry("a", Array(10).fill(6))]);
   assert.equal(
     tvStreamTime(s, hostReport({ paused: true, ageMs: 60000 }), 1e6),
     40
   );
+});
+
+test("tvStreamTime past the end of the stream stays inside the last range", () => {
+  const s = session([videoEntry("b", [6, 6]), fillerEntry([6, 6])]);
+  const time = tvStreamTime(s, hostReport({ time: 1000, paused: true }), 1e6)!;
+  assert.ok(time < 24 && time > 23.99);
+  assert.deepEqual(playheadAt(s, time), {
+    queueItemId: "b",
+    videoId: "vb",
+    time: 12,
+  });
 });
 
 test("tvStreamTime is null with neither host nor clock", () => {
@@ -265,6 +276,14 @@ test("sessionStart from an item puts the cursor on the item before it", () => {
   assert.deepEqual(
     sessionStart(queue, { from: "item", queueItemId: "a" }, getVideo),
     { cursorQueueItemId: null, startAt: null }
+  );
+});
+
+test("sessionStart from an item that is no longer in the queue throws", () => {
+  const queue = { items: [item("a")] } as Queue;
+  assert.throws(
+    () => sessionStart(queue, { from: "item", queueItemId: "zzz" }, getVideo),
+    /no longer in the queue/
   );
 });
 

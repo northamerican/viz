@@ -1,9 +1,10 @@
-import type { PlayoutEntry, PlayoutSession, QueueItem, Video } from "Viz";
+import type { PlayoutEntry, PlayoutSession } from "Viz";
 import { QueuesDb } from "./db/QueuesDb";
 import { VideosDb } from "./db/VideosDb";
 import { PlayoutDb } from "./db/PlayoutDb";
 import { summarize } from "./playoutSummary";
 import { listedSegments } from "./playoutSegments";
+import type { Slot } from "./playoutSegments";
 import { getHostPlayhead } from "./hostPlayhead";
 import { skipFillerTime, syncClockToHost } from "../playhead";
 import {
@@ -12,8 +13,6 @@ import {
   offAirAfterMs,
   releaseLookaheadSec,
 } from "./consts";
-
-type Slot = { item: QueueItem; video: Video | null };
 
 const isSkippable = ({ item, video }: Slot) =>
   item.removed || !!item.error || !!video?.error;

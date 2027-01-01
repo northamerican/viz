@@ -22,9 +22,10 @@ export function duplicateQueue(queue: Queue, newId: () => string): Queue {
     playlists: structuredClone(queue.playlists),
     items: queue.items
       .filter(({ removed }) => !removed)
-      .map(({ addedBy: _addedBy, ...item }) => ({
-        ...structuredClone(item),
-        id: newId(),
-      })),
+      .map((item) => {
+        const copy = { ...structuredClone(item), id: newId() };
+        delete copy.addedBy;
+        return copy;
+      }),
   };
 }

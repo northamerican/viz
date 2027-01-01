@@ -18,6 +18,7 @@ export function activateQueue(
   return withPlayout(async () => {
     // Separate module instances (telefunc vs HTTP server): read from disk first.
     await Promise.all([QueuesDb.read(), VideosDb.read(), PlayoutDb.read()]);
+    const queue = QueuesDb.requireQueue(queueId);
     const getVideo = (id: string) => VideosDb.getVideo(id);
 
     const session = PlayoutDb.session;
@@ -27,16 +28,11 @@ export function activateQueue(
       QueuesDb.getQueue(session.queueId)
     ) {
       const time = tvStreamTime(session, getHostPlayhead(), Date.now());
-      const playhead =
-        time === null ? null : playheadAt(session, time, getVideo);
+      const playhead = time === null ? null : playheadAt(session, time);
       if (playhead) await QueuesDb.setPlayhead(session.queueId, playhead);
     }
 
-    const { cursorQueueItemId, startAt } = sessionStart(
-      QueuesDb.getQueue(queueId),
-      start,
-      getVideo
-    );
+    const { cursorQueueItemId, startAt } = sessionStart(queue, start, getVideo);
     await QueuesDb.playQueue(queueId);
     await QueuesDb.setPlayhead(queueId, null);
     await PlayoutDb.resetSession(queueId, cursorQueueItemId, startAt);

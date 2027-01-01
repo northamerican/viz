@@ -1,6 +1,6 @@
 import type { PlayoutSession, QueueItem, Video } from "Viz";
 
-type Slot = { item: QueueItem; video: Video | null };
+export type Slot = { item: QueueItem; video: Video | null };
 
 /**
  * How many of the slot's video segments are already behind the stream's write

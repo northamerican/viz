@@ -80,6 +80,13 @@ export const QueuesDb = {
     return this.queues.find(({ id }) => id === queueId);
   },
 
+  /** The queue, or an error a stale page can show (deleted in another tab). */
+  requireQueue(queueId: string): Queue {
+    const queue = this.getQueue(queueId);
+    if (!queue) throw new Error("That queue no longer exists");
+    return queue;
+  },
+
   getQueueWithVideos(queueId: string): QueueWithVideos {
     const queue = this.getQueue(queueId);
     const itemsWithVideos = queue.items
@@ -138,15 +145,16 @@ export const QueuesDb = {
   },
 
   async renameQueue(queueId: string, name: string) {
+    const queue = this.requireQueue(queueId);
     const trimmed = name.trim();
     if (!trimmed) return;
     await queuesDb.update(() => {
-      this.getQueue(queueId).name = trimmed;
+      queue.name = trimmed;
     });
   },
 
   async duplicateQueue(queueId: string): Promise<Queue> {
-    const copy = duplicateQueue(this.getQueue(queueId), uuidv4);
+    const copy = duplicateQueue(this.requireQueue(queueId), uuidv4);
     await queuesDb.update(() => {
       this.queues.push(copy);
     });
@@ -159,7 +167,7 @@ export const QueuesDb = {
    * always exactly one active queue.
    */
   async deleteQueue(queueId: string): Promise<{ replacedActive: boolean }> {
-    const queue = this.getQueue(queueId);
+    const queue = this.requireQueue(queueId);
     const isOnlyQueue = this.queues.length === 1;
     if (queue.active && !isOnlyQueue) {
       throw new Error("Can't delete the playing queue");

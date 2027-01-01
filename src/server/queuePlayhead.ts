@@ -39,9 +39,7 @@ export function segmentAt(durations: number[], time: number): number | null {
  */
 export function playheadAt(
   session: PlayoutSession,
-  streamTime: number,
-  // Unused: kept so callers pass the same lookup as for resumePoint.
-  _getVideo?: GetVideo
+  streamTime: number
 ): QueuePlayhead | null {
   let start = 0;
   let lastVideo: PlayoutEntry | null = null;
@@ -139,7 +137,12 @@ export function tvStreamTime(
     now
   );
   if (time === null) return null;
-  return skipFillerTime(summarize(session).ranges, time);
+  const { ranges } = summarize(session);
+  const skipped = skipFillerTime(ranges, time);
+  // Off the air after trailing filler the clock runs past the timeline; stay
+  // just inside the last range so the playhead is where the last song aired.
+  const last = ranges.at(-1);
+  return last ? Math.min(skipped, last.end - 0.001) : skipped;
 }
 
 /** Where a session for `queue` begins, given where it should start from. */
@@ -152,6 +155,7 @@ export function sessionStart(
     return resumePoint(queue.items, queue.playhead ?? null, getVideo);
   if (start.from === "top") return { cursorQueueItemId: null, startAt: null };
   const index = queue.items.findIndex((item) => item.id === start.queueItemId);
+  if (index < 0) throw new Error("That song is no longer in the queue");
   return {
     cursorQueueItemId: queue.items[index - 1]?.id ?? null,
     startAt: null,
