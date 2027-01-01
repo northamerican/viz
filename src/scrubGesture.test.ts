@@ -9,28 +9,28 @@ test("a mouse press scrubs after a few px sideways, whatever the vertical", () =
   assert.equal(classifyPress(0, 30, "mouse"), "pending");
 });
 
-test("a touch stays undecided until it has moved far enough", () => {
+test("a touch stays undecided until it has clearly gone one way", () => {
   assert.equal(classifyPress(0, 0, "touch"), "pending");
-  assert.equal(classifyPress(6, 0, "touch"), "pending");
-  assert.equal(classifyPress(-6, 5, "touch"), "pending");
+  assert.equal(classifyPress(12, 0, "touch"), "pending");
+  assert.equal(classifyPress(-19, 5, "touch"), "pending");
 });
 
-test("a mostly sideways touch scrubs", () => {
-  assert.equal(classifyPress(12, 0, "touch"), "scrub");
-  assert.equal(classifyPress(-12, 5, "touch"), "scrub");
+test("a touch that stays near horizontal for 20px scrubs", () => {
+  assert.equal(classifyPress(20, 0, "touch"), "scrub");
+  assert.equal(classifyPress(-24, 5, "touch"), "scrub");
 });
 
-test("a vertical or diagonal touch is a scroll, not a scrub", () => {
-  assert.equal(classifyPress(0, 12, "touch"), "scroll");
-  assert.equal(classifyPress(5, -12, "touch"), "scroll");
-  assert.equal(classifyPress(10, 10, "touch"), "scroll");
-  // Sideways must clearly win: 2:1 isn't enough.
-  assert.equal(classifyPress(12, 6, "touch"), "scroll");
+test("a little vertical movement makes a touch a scroll", () => {
+  assert.equal(classifyPress(0, 6, "touch"), "scroll");
+  assert.equal(classifyPress(2, -6, "touch"), "scroll");
+  // Mostly sideways, but it drifted vertically first: still a scroll.
+  assert.equal(classifyPress(15, 6, "touch"), "scroll");
+  assert.equal(classifyPress(40, 10, "touch"), "scroll");
 });
 
 test("pen presses follow the touch rules", () => {
-  assert.equal(classifyPress(6, 0, "pen"), "pending");
-  assert.equal(classifyPress(0, 12, "pen"), "scroll");
+  assert.equal(classifyPress(12, 0, "pen"), "pending");
+  assert.equal(classifyPress(0, 6, "pen"), "scroll");
 });
 
 test("a touch just after the list scrolled only stops the scroll", () => {
