@@ -3,7 +3,6 @@ import type {
   Playlist,
   Playlists,
   PlayoutSummary,
-  Queue,
   QueueWithVideos,
 } from "Viz";
 import type { ReceivedClock, ReceivedPlayhead } from "../playhead";
@@ -39,7 +38,8 @@ export type VizStoreData = {
     account: Account;
     playlists: Playlists;
     playlist: Playlist;
-    queue: Queue;
+    /** The queue shown in the queue panel; null = the active queue. */
+    queueId: string | null;
   };
   settings: VizSettings;
 };

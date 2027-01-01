@@ -36,7 +36,7 @@ const tracks = computed(() => {
 
 const addItemsToQueue = async (tracks: Track[], itemType: ItemType) => {
   const { id, account } = props.playlist;
-  const queueId = store.view.queue?.id;
+  const queueId = store.view.queueId ?? undefined;
 
   onAddItemsToQueue(
     queueId,
@@ -59,7 +59,7 @@ const addItemsToQueue = async (tracks: Track[], itemType: ItemType) => {
 
 const addPlaylistToQueue = async (itemType: ItemType) => {
   const { id, name, player, account } = props.playlist;
-  const queueId = store.view.queue?.id;
+  const queueId = store.view.queueId ?? undefined;
 
   onAddPlaylistToQueue(queueId, {
     id,

@@ -10,9 +10,10 @@ import ListItem from "./ListItem.vue";
 import ActionsMenu from "./ActionsMenu.vue";
 import QueueItemDialog from "./QueueItemDialog.vue";
 import QueueItemRow from "./QueueItemRow.vue";
+import QueueMenu from "./QueueMenu.vue";
 import PanelHeader from "./PanelHeader.vue";
 import AddLink from "./AddLink.vue";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import {
   onGetVideo,
   onDownloadVideo,
@@ -27,16 +28,16 @@ import { store } from "../store";
 import players from "../players";
 import { playerIcons } from "../playerIcons";
 import { onLoadPlaylist } from "./Playlists.telefunc";
-import { newTracksInterval } from "../consts";
 import { formatDuration } from "../helpers";
 import { usePlayback } from "../composables/usePlayback";
-import { isRemote, sendControl } from "../tvControl";
-import { restartStream } from "../player";
+import { useStreamRestart } from "../composables/useStreamRestart";
 import { PlayerId } from "../types/VizPlayer";
 
 const { currentQueueItem, currentRange, positionTime, seekableEnd } =
   usePlayback();
-const props = defineProps<{ queue: Queue; queues?: Queue[] }>();
+const props = defineProps<{ queue: Queue; queues: Queue[] }>();
+const { startNewSession } = useStreamRestart();
+const toast = useToast();
 const queueItemDialogItem = ref<QueueItem>(null);
 // A getter, not the value: reading the playhead here would re-render the
 // whole queue on every timeupdate; only the playing row should.
@@ -109,18 +110,30 @@ const removeItem = async (queueItem: QueueItem) => {
   await onRemoveQueueItem(queueItem.id);
 };
 
-const playQueue = async () => {
-  // New stream session: the player's src changes to the new session's URL.
-  store.playout = await onActivateQueue(props.queue.id, {
-    from: "top",
-  });
-  if (isRemote) {
-    sendControl({ action: "restart" });
-    return;
+// Every Play is a new stream session: the player's src changes to its URL.
+const starting = ref(false);
+const playQueue = async (start: Parameters<typeof onActivateQueue>[1]) => {
+  if (starting.value) return;
+  starting.value = true;
+  try {
+    await startNewSession(await onActivateQueue(props.queue.id, start));
+  } catch (error) {
+    toast.add({
+      title: error instanceof Error ? error.message : "Couldn't play the queue",
+      icon: "i-lucide-circle-alert",
+      color: "error",
+    });
+  } finally {
+    starting.value = false;
   }
-  await nextTick();
-  restartStream(store.videoEl);
 };
+const playFromStartOptions = [
+  {
+    action: () => playQueue({ from: "top" }),
+    label: "Play from start",
+    icon: "i-lucide-skip-back",
+  },
+];
 
 // Both return right away: downloads run on the server, and progress arrives
 // through videos:write / queues:write events.
@@ -137,17 +150,9 @@ const downloadQueue = () => {
 const updateQueueFromPlaylist = () =>
   onUpdateQueueFromPlaylists(props.queue.id);
 
-let newTracksTimer: ReturnType<typeof setInterval> | undefined;
-const scheduleNewTracksCheck = () => {
-  clearInterval(newTracksTimer);
-  newTracksTimer = setInterval(updateQueueFromPlaylist, newTracksInterval);
-};
-
 const checkingForNewTracks = ref(false);
 const checkForNewTracks = async () => {
   checkingForNewTracks.value = true;
-  // Restart the timer so the next automatic check is a full interval away.
-  scheduleNewTracksCheck();
   try {
     await updateQueueFromPlaylist();
   } finally {
@@ -232,17 +237,25 @@ onMounted(() => {
   watch(() => store.settings.downloadQueueItems, downloadQueue, {
     immediate: true,
   });
-
-  // Update queue items from playlist at regular interval
-  scheduleNewTracksCheck();
 });
-// Otherwise every remount (hot reload, switching queues) stacks another
-// poller that runs until the tab closes, each one spending API quota.
-onUnmounted(() => clearInterval(newTracksTimer));
 </script>
 
 <template>
-  <PanelHeader :title="props.queue.name" :description="summary">
+  <PanelHeader>
+    <template #title>
+      <QueueMenu :queue="props.queue" :queues="props.queues" />
+    </template>
+    <template #description>
+      <span class="inline-flex items-center gap-1.5">
+        <UBadge
+          :label="props.queue.active ? 'Playing' : 'Not playing'"
+          :color="props.queue.active ? 'primary' : 'neutral'"
+          :variant="props.queue.active ? 'soft' : 'outline'"
+          size="sm"
+        />
+        {{ summary }}
+      </span>
+    </template>
     <template #trailing>
       <div class="flex flex-none items-center gap-1">
         <AddLink :queue-id="props.queue.id" />
@@ -256,22 +269,25 @@ onUnmounted(() => clearInterval(newTracksTimer));
             @click="checkForNewTracks"
           />
         </UTooltip>
-        <UButton icon="i-lucide-play" label="Play Queue" @click="playQueue" />
+        <UButton
+          v-if="props.queue.active"
+          icon="i-lucide-play"
+          label="Play Queue"
+          :loading="starting"
+          @click="playQueue({ from: 'top' })"
+        />
+        <template v-else>
+          <UButton
+            icon="i-lucide-play"
+            label="Play"
+            :loading="starting"
+            @click="playQueue({ from: 'playhead' })"
+          />
+          <ActionsMenu :options="playFromStartOptions" />
+        </template>
       </div>
     </template>
   </PanelHeader>
-  <div
-    v-if="props.queues && props.queues.length > 1"
-    class="flex flex-wrap gap-1.5 px-3 pb-2"
-  >
-    <UBadge
-      v-for="q in props.queues"
-      :key="q.id"
-      :label="q.name"
-      :color="q.active ? 'primary' : 'neutral'"
-      :variant="q.active ? 'soft' : 'outline'"
-    />
-  </div>
   <div class="queue-item" v-if="props.queue.items.length">
     <template
       v-for="item in [null, ...props.queue.items]"

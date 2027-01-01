@@ -22,7 +22,7 @@ export const store: VizStore = reactive({
     account: null,
     playlists: null,
     playlist: null,
-    queue: null,
+    queueId: null,
   },
 
   settings: {
