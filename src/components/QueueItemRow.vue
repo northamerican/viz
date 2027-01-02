@@ -2,12 +2,13 @@
 /** A row's scrub controls, so a drag that starts on one row can scrub
  *  whichever row the pointer is over. */
 type Scrubber = {
-  /** Show the item time at clientX, seeking there too if live. False if
-   *  this row can't be scrubbed. */
-  scrubAt: (clientX: number, live: boolean) => boolean;
-  /** Seek to the shown position, ending a drag that only previewed. */
+  /** Show (and preview) the item time at clientX. False if this row can't be
+   *  scrubbed. */
+  scrubAt: (clientX: number) => boolean;
+  /** Jump to the shown position, ending the drag. */
   commit: () => void;
-  /** Stop showing the dragged position: now, or once the player catches up. */
+  /** Stop showing and previewing the dragged position: now, or (the fill)
+   *  once the player catches up. */
   release: (immediately: boolean) => void;
 };
 const scrubbers = new WeakMap<Element, Scrubber>();
@@ -28,10 +29,11 @@ document.addEventListener("scroll", () => (lastScrollAt = performance.now()), {
 </script>
 
 <script setup lang="ts">
-import { isRemote, sendControl, sendSeek } from "../tvControl";
 import type { QueueItem } from "Viz";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { store } from "../store";
+import { encodedDuration, isAirable } from "../queuePoint";
+import { useJump } from "../composables/useJump";
 import { formatDuration, trackArtistsJoin } from "../helpers";
 import ListItem from "./ListItem.vue";
 import ActionsMenu from "./ActionsMenu.vue";
@@ -42,10 +44,12 @@ import {
 } from "../scrubGesture";
 
 // One queue item. Its background doubles as a seeker over the item's own time
-// (0 → its duration): drag across the row to scrub, click to play it. A drag
-// can roam onto other rows and scrubs whichever one is under the pointer.
+// (0 → its encoded duration): drag across the row to preview, release to jump
+// there; click to play it. A mouse drag can roam onto other rows (of any queue)
+// and scrubs whichever one is under the pointer.
 const props = defineProps<{
   item: QueueItem;
+  queueId: string;
   icon: string;
   actions: InstanceType<typeof ActionsMenu>["$props"]["options"];
   queueActive: boolean;
@@ -54,8 +58,9 @@ const props = defineProps<{
   isCurrent: boolean;
   /** Playhead (stream time). Only the current row reads it. */
   getCurrentTime: () => number;
-  seekableEnd: number;
 }>();
+
+const { jumping, jumpTo } = useJump();
 
 const isInterstitial = computed(() => props.item.type === "interstitial");
 
@@ -84,24 +89,17 @@ const toItemTime = (streamTime: number) => {
   return elapsed;
 };
 
-/** Item time → stream time, or undefined if not released yet (or before the resumed start). */
-const toStreamTime = (itemTime: number) => {
-  let remaining = itemTime - firstOffset.value;
-  if (remaining < 0) return undefined;
-  for (const { start, end } of ranges.value) {
-    if (remaining <= end - start) return start + remaining;
-    remaining -= end - start;
-  }
-  return undefined;
-};
+// What can be jumped to: the encoded part of an airable song. Crossed-off
+// (removed) rows are never airable, so they reach nothing.
+const reachable = computed(() =>
+  isAirable(props.item) ? encodedDuration(props.item.video) : 0
+);
+const playable = computed(() => reachable.value > 0);
 
 // While encoding, duration counts what's encoded so far, so the bar grows.
 const duration = computed(() =>
-  Math.max(props.item.video?.duration ?? 0, toItemTime(Infinity))
+  Math.max(props.item.video?.duration ?? 0, reachable.value)
 );
-// Released isn't enough: Safari only seeks up to seekableEnd (live hold-back).
-const seekable = computed(() => toItemTime(props.seekableEnd));
-const playable = computed(() => seekable.value > 0);
 
 const dragTime = ref<number | null>(null);
 const played = computed(() => {
@@ -113,23 +111,8 @@ const percentOfDuration = (seconds: number) =>
   duration.value ? `${Math.min(100, (seconds / duration.value) * 100)}%` : "0%";
 const fill = computed(() => ({
   "--played": percentOfDuration(played.value),
-  "--seekable": percentOfDuration(seekable.value),
+  "--seekable": percentOfDuration(reachable.value),
 }));
-
-const seek = (itemTime: number) => {
-  const streamTime = toStreamTime(itemTime);
-  if (streamTime === undefined) return;
-  const time = Math.min(streamTime, props.seekableEnd);
-  if (isRemote) {
-    sendSeek(time);
-    return;
-  }
-  const { videoEl } = store;
-  // fastSeek only within the playing item: when entering another item, a
-  // keyframe snap could land in the previous one.
-  if (props.isCurrent && videoEl.fastSeek) videoEl.fastSeek(time);
-  else videoEl.currentTime = time;
-};
 
 const row = ref<InstanceType<typeof ListItem> | null>(null);
 const rowEl = () => row.value?.$el as HTMLElement;
@@ -140,67 +123,67 @@ const fractionAt = (clientX: number) => {
   return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
 };
 
-/** Item time at clientX, capped at what's seekable. */
+/** Item time at clientX, capped at what's encoded. */
 const itemTimeAt = (clientX: number) =>
-  Math.min(fractionAt(clientX) * duration.value, seekable.value);
+  Math.min(fractionAt(clientX) * duration.value, reachable.value);
+
+/** The queue point at an item time of this row. */
+const pointAt = (time: number) => ({
+  queueId: props.queueId,
+  queueItemId: props.item.id,
+  time,
+});
 
 // Hovered position, kept as a fraction so the cursor updates as the seekable
 // part grows under a still pointer.
 const hoverFraction = ref<number | null>(null);
-/** Pointer is over the striped, not-yet-seekable part: nothing to click. */
+/** Pointer is over the striped, not-yet-encoded part: nothing to click. */
 const overUnseekable = computed(
   () =>
     hoverFraction.value !== null &&
-    hoverFraction.value * duration.value > seekable.value
+    hoverFraction.value * duration.value > reachable.value
 );
 
-/** Show the fill at itemTime right away, ahead of the player's timeupdate. */
-const seekShowing = (itemTime: number) => {
-  clearTimeout(dragTimeReset);
-  dragTime.value = itemTime;
-  seek(itemTime);
-};
-
-// Clicking the playing item seeks to the click; any other item starts from
-// its top. Either way it plays.
+// Clicking the playing item jumps to the click; any other item (of any
+// queue) starts from its top. Either way it plays.
 const play = (e: PointerEvent) => {
-  if (!playable.value) return;
-  if (isRemote) {
-    const streamTime = props.isCurrent
-      ? toStreamTime(itemTimeAt(e.clientX))
-      : ranges.value[0].start;
-    if (streamTime === undefined) return;
-    const time = Math.min(streamTime, props.seekableEnd);
-    sendControl({ action: "playFrom", time });
-    return;
+  if (!playable.value || jumping.value) return;
+  const time = props.isCurrent ? itemTimeAt(e.clientX) : 0;
+  if (props.isCurrent) {
+    // Show the fill right away, ahead of the player's timeupdate.
+    clearTimeout(dragTimeReset);
+    dragTime.value = time;
   }
-  const { videoEl } = store;
-  if (props.isCurrent) seekShowing(itemTimeAt(e.clientX));
-  // currentTime, not fastSeek: a keyframe snap could land in the previous item.
-  else videoEl.currentTime = ranges.value[0].start;
-  videoEl.play().catch(() => {});
+  jumpTo(pointAt(time), { play: true });
 };
 
 let dragTimeReset: ReturnType<typeof setTimeout> | undefined;
 
+/** Whether the preview is showing this row's song. */
+const isPreviewing = () =>
+  store.previewPoint?.queueId === props.queueId &&
+  store.previewPoint.queueItemId === props.item.id;
+
 const scrubber: Scrubber = {
-  scrubAt(clientX, live) {
+  scrubAt(clientX) {
     if (!playable.value) return false;
-    const itemTime = itemTimeAt(clientX);
-    if (live) seekShowing(itemTime);
-    else {
-      clearTimeout(dragTimeReset);
-      dragTime.value = itemTime;
-    }
+    const time = itemTimeAt(clientX);
+    clearTimeout(dragTimeReset);
+    dragTime.value = time;
+    store.previewPoint = pointAt(time);
     return true;
   },
   commit() {
-    if (dragTime.value !== null) seek(dragTime.value);
+    if (dragTime.value !== null && !jumping.value)
+      jumpTo(pointAt(dragTime.value));
   },
   release(immediately) {
     clearTimeout(dragTimeReset);
+    // Only this row's own preview: a roaming drag sets the next row's before
+    // it releases this one.
+    if (isPreviewing()) store.previewPoint = null;
     if (immediately) dragTime.value = null;
-    // Hold the dragged position until the player reports the seek, so the
+    // Hold the dragged position until the player reports the jump, so the
     // fill doesn't flash back (or vanish, if the row only now becomes current).
     else dragTimeReset = setTimeout(() => (dragTime.value = null), 500);
   },
@@ -208,14 +191,15 @@ const scrubber: Scrubber = {
 onMounted(() => scrubbers.set(rowEl(), scrubber));
 onBeforeUnmount(() => scrubbers.delete(rowEl()));
 
-/** Press on this row. live: seek while dragging (mouse), else only preview
- *  and seek on release (touch, where a drag may yet turn out to be a scroll).
- *  target: the row being scrubbed, once dragging. */
+/** Press on this row. roams: the drag may scrub other rows (mouse); else it
+ *  stays on this one (touch, where a drag may yet turn out to be a scroll).
+ *  Either way it only previews, and jumps on release. target: the row being
+ *  scrubbed, once dragging. */
 let gesture: {
   startX: number;
   startY: number;
   startedAt: number;
-  live: boolean;
+  roams: boolean;
   dragging: boolean;
   target?: Scrubber;
 } | null = null;
@@ -234,7 +218,7 @@ const onPointerDown = (e: PointerEvent) => {
     startX: e.clientX,
     startY: e.clientY,
     startedAt: now,
-    live: e.pointerType === "mouse",
+    roams: e.pointerType === "mouse",
     dragging: false,
   };
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -266,9 +250,9 @@ const onPointerMove = (e: PointerEvent) => {
   }
   // Pointer capture keeps events here, so find the row actually under it. On
   // touch the drag stays on this (the playing) row, wherever the finger goes.
-  const target = gesture.live ? scrubberAt(e.clientX, e.clientY) : scrubber;
+  const target = gesture.roams ? scrubberAt(e.clientX, e.clientY) : scrubber;
   // Off the rows or on one that can't play: hold the last position.
-  if (!target?.scrubAt(e.clientX, gesture.live)) return;
+  if (!target?.scrubAt(e.clientX)) return;
   if (target !== gesture.target) {
     gesture.target?.release(true);
     gesture.target = target;
@@ -278,11 +262,9 @@ const onPointerMove = (e: PointerEvent) => {
 const onPointerUp = (e: PointerEvent) => {
   if (gesture) {
     if (gesture.dragging) {
-      if (!gesture.live) {
-        // The song moved on mid-drag: don't jump back to it.
-        if (!props.isCurrent) return cancelGesture();
-        gesture.target?.commit();
-      }
+      // A touch drag whose song moved on: don't jump back to it.
+      if (!gesture.roams && !props.isCurrent) return cancelGesture();
+      gesture.target?.commit();
     } else {
       // The list moved under the tap after all: it was a scroll. (A
       // sideways drag can't pan the list, so it needs no such check.)
@@ -294,21 +276,17 @@ const onPointerUp = (e: PointerEvent) => {
 };
 
 const endGesture = () => {
-  // A click seeks this row; a drag, whichever row it ended up scrubbing.
+  // A click jumps to this row; a drag, to whichever row it ended up scrubbing.
   (gesture?.target ?? scrubber).release(false);
   gesture = null;
 };
 
-/** The browser took the press over (it's scrolling): drop a previewed
- *  position unseen. A live drag has seeked already, so keep what it did. */
+/** The press was taken over (the browser is scrolling, or the song moved
+ *  on): drop a previewed position unseen. */
 const cancelGesture = () => {
-  if (gesture && !gesture.live) {
-    gesture.target?.release(true);
-    gesture = null;
-    hoverFraction.value = null;
-    return;
-  }
-  endGesture();
+  gesture?.target?.release(true);
+  gesture = null;
+  hoverFraction.value = null;
 };
 </script>
 
@@ -322,7 +300,7 @@ const cancelGesture = () => {
         current: isCurrent,
         dragging: dragTime !== null,
         playable,
-        unplayable: !playable,
+        unplayable: !playable && !item.removed,
         removed: item.removed,
         'over-unseekable': overUnseekable,
         downloading: item.video?.downloading,
@@ -335,11 +313,7 @@ const cancelGesture = () => {
     @pointercancel="cancelGesture"
     @pointerleave="hoverFraction = null"
   >
-    <div
-      v-if="!item.removed && (queueActive || item.video?.downloading)"
-      class="seek-bg"
-      aria-hidden="true"
-    />
+    <div v-if="!item.removed" class="seek-bg" aria-hidden="true" />
     <UIcon
       :name="isCurrent ? 'i-lucide-audio-lines' : icon"
       class="track-type size-4"

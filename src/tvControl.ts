@@ -1,5 +1,4 @@
 import { computed, ref, watch } from "vue";
-import throttle from "lodash.throttle";
 import { store } from "./store";
 import { hostReportMaxAgeMs, isHostHostname } from "./playhead";
 import { onControl } from "./Control.telefunc";
@@ -63,9 +62,3 @@ export async function sendControl(command: ControlCommand) {
 /** Play or pause the TV, whichever it isn't showing. */
 export const toggleTv = () =>
   sendControl({ action: tvShowsPlaying.value ? "pause" : "play" });
-
-/** Seeks while dragging: one every 250 ms is plenty, the last one always. */
-export const sendSeek = throttle(
-  (time: number) => sendControl({ action: "seek", time }),
-  250
-);

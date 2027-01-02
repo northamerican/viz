@@ -34,8 +34,7 @@ import { useStreamRestart } from "../composables/useStreamRestart";
 import { PlayerId } from "../types/VizPlayer";
 import { visibleItems } from "../queuePoint";
 
-const { currentQueueItem, currentRange, positionTime, seekableEnd } =
-  usePlayback();
+const { currentQueueItem, currentRange, positionTime } = usePlayback();
 const props = defineProps<{ queue: Queue; queues: Queue[] }>();
 const { startNewSession } = useStreamRestart();
 const toast = useToast();
@@ -313,6 +312,7 @@ onMounted(() => {
       <QueueItemRow
         v-if="item"
         :item="item"
+        :queue-id="props.queue.id"
         :icon="itemTypeIcon(item.type)"
         :actions="queueItemActionsMenuOptions(item)"
         :queue-active="props.queue.active"
@@ -323,7 +323,6 @@ onMounted(() => {
         "
         :is-current="currentQueueItem === item"
         :get-current-time="getCurrentTime"
-        :seekable-end="seekableEnd"
       />
       <ListItem
         v-for="range in fillerAfter(item?.id ?? null)"
