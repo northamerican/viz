@@ -35,6 +35,7 @@ Safari and AirPlay.
 - Ever rewriting or pre-listing a live session's timeline, or adding `#EXT-X-ENDLIST` to it while
   it's live. Every jump outside the released part is a **new session** that grows normally.
 - A deleted song airing, or showing "Nothing playing" while its released segments are on screen.
+- Converting times between the bar and the stream to hide deleted stretches (too complex; crossed-off rows and skipping instead).
 - A stray touch drag jumping to another song (keep master's "on touch, only the playing song's row
   scrubs").
 
@@ -133,11 +134,22 @@ and target agree. Bar time inside the listed part maps through the session's ran
 - Remotes show the preview on their own page; only the final jump is sent to the host.
 
 ### Deleted songs
-- `summarize` marks video ranges whose item is removed (`removed: true`) and the client keeps a
-  title for them, so released media never shows "Nothing playing".
-- Host player: when playback enters a removed range, jump past it (next non-removed point,
-  instant if released, else a new session).
-- Bar drags landing on a removed stretch snap to its end.
+Two cases, by whether the song is in the live stream:
+- **Not in the live stream** (its queue isn't playing, or none of it has been released): deleted
+  outright, as today. The row goes, the bar closes up, Next skips it. No restart.
+- **In the live stream** (played, playing, or released ahead):
+  - The row stays, **crossed off** and dimmed, not clickable or scrubbable. Its stretch stays on
+    the bar; no bar/stream time conversion.
+  - It never plays: deleting the **playing** song skips it at once; playback reaching a released
+    deleted song skips it (looking slightly ahead, so none of it shows); a drag landing on its
+    stretch lands past it. Skipping = seek to the next kept song's start if released, else a new
+    session at the next airable song.
+  - Crossed-off rows disappear when a **new stream starts** (Play, Play from here, switching
+    queues, a restart jump, off-air → new session). A page reload mid-stream still shows them.
+- Mechanism (builder may refine): the client payload includes a queue's removed items that have
+  video entries in the current session, marked `removed: true`; the client draws a removed item
+  only while its id is in the current `store.playout.ranges`, so rows vanish on a new session
+  without a refetch. Server-side lists (downloader etc.) keep excluding removed items.
 
 ### One restart at a time
 While a new session is starting, transport controls and row jumps are busy (like Queue.vue's
@@ -154,7 +166,6 @@ While a new session is starting, transport controls and row jumps are busy (like
 ## Left to the builder
 - Names, the preview overlay's look and size, where the queue-point helpers live (pure, tested
   without the db, like `queuePlayhead.ts`).
-- How the client keeps removed items' titles (from the summary, or removed items in the payload).
 - Whether preview playlists are cached per queue revision.
 - The remote row-jump mechanism (above).
 

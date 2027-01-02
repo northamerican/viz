@@ -17,6 +17,7 @@
 - One rule for drags, bar and rows, mouse and touch: preview while dragging, one jump on release. No live seeking on drag.
 - Touch keeps master's rule: only the playing row scrubs (`canScrubRow`); a tap on another row plays it; a touch scrub is dropped if the song changes before release.
 - The UI no longer shows the released/unreleased split. Row stripes mean only "not downloaded/encoded yet".
+- Deleted songs in the live stream stay as crossed-off rows with their bar stretch, never play, and vanish when a new stream starts; deleted songs not in the stream are removed outright. No bar/stream time conversion.
 - "Airable" and "encoded duration" have one definition (Task 1), used by client and preview playlist alike, so bar, rows and preview agree.
 - Pure helpers import no db modules (tests must not open the data files).
 - Tests: `npm test`. Types: `npx vue-tsc --noEmit`. Lint: `npx eslint <files>`.
@@ -27,7 +28,7 @@
 2. **A point in filler** (bar dragged onto Standby) — resolves to the start of the next video, never to null or a filler time (Task 1 test `barPoint: filler → next video start`).
 3. **Bar dragged past the end of all encoded video** — clamps to the last encoded point instead of doing nothing (Task 1 test `barPoint: past the end clamps`).
 4. **A song still encoding** — the preview playlist and `encodedDuration` list only encoded segments, so a drag can't target unencoded time (Task 1 and Task 3 tests).
-5. **Replaying an ended (off-air) session across a deleted song** — auto-skip jumps past it with a new session when nothing later is listed (Task 5 test `removedSkipTarget` with no later range).
+5. **Replaying an ended (off-air) session across a deleted song** — it's crossed off and skipped, with a new session when nothing later is listed (Task 5 test `removedSkipTarget: nothing later listed`).
 
 ---
 
@@ -140,27 +141,32 @@
 
 ---
 
-### Task 5: Deleted songs: named, and skipped on the host
+### Task 5: Deleted songs: crossed off while in the stream, never played
 
 **Files:**
-- Modify: `src/types/viz.d.ts` (`QueueWithVideos.removedTracks`), `src/server/db/QueuesDb.ts` (`getQueueWithVideos`), `src/queuePoint.ts` (+ test), `src/composables/usePlayback.ts`, `src/components/App.vue`
+- Modify: `src/store.telefunc.ts` (`onGetQueuesWithVideos`), `src/queuePoint.ts` (+ test), `src/composables/usePlayback.ts`, `src/components/App.vue`, `src/components/Queue.vue`, `src/components/QueueItemRow.vue`, `src/components/Library.vue`, `src/components/Guest.vue`
+- Create: `src/composables/useSkipRemoved.ts`
 
 **Interfaces:**
+- Consumes: `useJump().jumpTo` (Task 4); `nextPoint`, `isAirable` (Task 1).
 - Produces:
-  - `QueueWithVideos.removedTracks: { [queueItemId: string]: Track }` — tracks of the queue's removed items (the client lists stay removed-free).
-  - `removedSkipTarget(ranges: PlayoutRange[], items: AirableItem[], removedIds: Set<string>, currentRange: PlayoutRange): { kind: "stream"; time: number } | { kind: "item"; point: ItemPoint } | null` in `queuePoint.ts` — null unless `currentRange` is a video range of a removed item; else the start of the next listed video range not removed, or, if none, `nextPoint(items, <last listed non-removed video item before it, or null>)`.
-  - `usePlayback().currentQueueItem` falls back to `{ track: removedTracks[id] }` so `nowPlaying` shows the title.
-  - `useSkipRemoved()` (in `usePlayback.ts` or its own composable file): host only; watches `currentRange`; on a non-null target, jumps via `useJump` (Task 4) — `stream` → instant seek, `item` → new session.
-- Consumes: `useJump().jumpTo` (Task 4).
+  - Payload: for the queue the current session belongs to (`PlayoutDb.session.queueId`), `onGetQueuesWithVideos` puts back, in queue order, removed items that have a `video` entry in `PlayoutDb.session.entries`, with `removed: true`. `QueuesDb.getQueueWithVideos` is unchanged (the downloader and other server code keep excluding removed items).
+  - `visibleItems(items: QueueItemWithVideo[], ranges: PlayoutRange[]): QueueItemWithVideo[]` in `queuePoint.ts` — drops removed items whose id isn't in `ranges` (so crossed-off rows vanish on a new session without a refetch).
+  - `removedSkipTarget(ranges: PlayoutRange[], items: AirableItem[], current: { range: PlayoutRange; time: number }, lookAheadSec = 0.3): { kind: "stream"; time: number } | { kind: "item"; point: ItemPoint } | null` — `items` include the crossed-off ones. Null unless the range under `current.time + lookAheadSec` is a video range of a removed item; else the start of the next listed video range whose item isn't removed, or, if none, `nextPoint(items, <that removed item's id>)` (which skips removed and errored items).
+  - `useSkipRemoved()` — host only (called in `App.vue` beside `useHostControl`). Watches the current stream time together with the removed state of the current item (so deleting the playing song fires immediately) and jumps: `stream` → instant seek, `item` → `jumpTo({ queueId: active queue id, ...point })`. Ignored while `jumping`.
+  - Rendering: `Queue.vue` iterates `visibleItems(...)`; `QueueItemRow` with `item.removed` shows the title struck through and dimmed, no scrub/click, no actions menu. `currentQueueItem` resolves crossed-off items, so `nowPlaying` never shows "Nothing playing" on released media.
+  - Counts and totals that mean "songs in the queue" exclude removed: `Queue.vue` type counts and duration, `Library.vue` badge, `Guest.vue` list (guests never see crossed-off rows).
 
 - [ ] **Step 1: Write failing tests** in `queuePoint.test.ts`:
+  - `visibleItems keeps removed items only while they're in the ranges`
   - `removedSkipTarget: null on a kept song or filler`
-  - `removedSkipTarget: next kept listed range` — `[video a, video x(removed), video b]`, current x → `{ kind: "stream", time: b.start }`
-  - `removedSkipTarget: nothing later listed → next airable after the last kept song` — `[video a, video x(removed)]`, items `[a, b]` → `{ kind: "item", point: { b, 0 } }`
+  - `removedSkipTarget: next kept listed range` — `[video a, video x(removed), video b]`, current in x → `{ kind: "stream", time: b.start }`
+  - `removedSkipTarget: looks ahead` — current at `x.start - 0.2` in a → same target
+  - `removedSkipTarget: nothing later listed → next airable` — `[video a, video x(removed)]`, items `[a, x(removed), b]` → `{ kind: "item", point: { b, 0 } }` (also covers an ended stream replayed across a deleted song)
 - [ ] **Step 2: Run** `npx tsx --test src/queuePoint.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement** `removedSkipTarget`; `removedTracks` in `getQueueWithVideos`; the `currentQueueItem` fallback; `useSkipRemoved` called in `App.vue` where `useHostControl` is (host only). Exclude removed ids from `trackStarts`.
-- [ ] **Step 4: Run** `npm test && npx vue-tsc --noEmit` — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Deleted songs: show their title, skip their released part" -- <files above>`
+- [ ] **Step 3: Implement** the above. Exclude removed ids from `trackStarts`; Task 1's helpers already treat removed items as not airable.
+- [ ] **Step 4: Verify** `npm test && npx vue-tsc --noEmit`; by hand: delete the playing song (skips at once; row crossed off); pause 2 min, resume, delete a released song ahead (crossed off, skipped when reached); delete a song further down (row gone, no skip needed); press Play (crossed-off rows gone).
+- [ ] **Step 5: Commit** `git commit -m "Deleted songs: crossed off while in the stream, never played" -- <files above>`
 
 ---
 
