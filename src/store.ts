@@ -7,7 +7,14 @@ import {
   onGetSettings,
 } from "./store.telefunc";
 import { onGetPlayhead } from "./Playhead.telefunc";
+import type { PlayoutSummary } from "Viz";
 import { VizStore } from "./types/VizStore";
+
+// Playout fetches can resolve out of order (playout:write fires on nearly every
+// playlist request). A stale one would point the player back at the previous
+// stream, aborting its play(). Only the latest request, or a newer local
+// setPlayout, may land.
+let playoutVersion = 0;
 
 export const store: VizStore = reactive({
   videoEl: null,
@@ -48,7 +55,9 @@ export const store: VizStore = reactive({
     this.queues = await onGetQueuesWithVideos();
   },
   async updatePlayout() {
+    const version = ++playoutVersion;
     const { clock, ...playout } = await onGetPlayout();
+    if (version !== playoutVersion) return;
     this.playout = playout;
     this.clock = clock && { ...clock, receivedAt: Date.now() };
   },
@@ -57,3 +66,9 @@ export const store: VizStore = reactive({
     this.hostPlayhead = playhead && { ...playhead, receivedAt: Date.now() };
   },
 });
+
+/** Set the playout from a local action (a new session), dropping fetches in flight. */
+export function setPlayout(playout: PlayoutSummary) {
+  playoutVersion++;
+  store.playout = playout;
+}

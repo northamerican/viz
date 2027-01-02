@@ -1,6 +1,6 @@
 import { nextTick } from "vue";
 import type { PlayoutSummary } from "Viz";
-import { store } from "../store";
+import { setPlayout, store } from "../store";
 import { isRemote, sendControl } from "../tvControl";
 import { restartStream, stopStream } from "../player";
 
@@ -11,19 +11,20 @@ import { restartStream, stopStream } from "../player";
 export function useStreamRestart() {
   /** A new session is live: the player's src changes to its URL; play it. */
   const startNewSession = async (summary: PlayoutSummary) => {
-    store.playout = summary;
+    setPlayout(summary);
     if (isRemote) {
       sendControl({ action: "restart" });
       return;
     }
     await nextTick();
-    restartStream(store.videoEl);
+    // An aborted play() (the stream changed again) must not go unhandled.
+    restartStream(store.videoEl).catch(() => {});
   };
 
   /** The new session is empty: stop and drop what's loaded. */
   const endSession = async (summary: PlayoutSummary) => {
     const { videoEl } = store;
-    store.playout = summary;
+    setPlayout(summary);
     if (isRemote) {
       sendControl({ action: "stop" });
       return;
