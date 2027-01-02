@@ -47,7 +47,7 @@ const progressPercent = computed(() =>
 const queueArgs = computed(
   () =>
     [
-      activeQueue.value?.items ?? [],
+      activeQueue.value?.items.filter(({ removed }) => !removed) ?? [],
       store.playout?.ranges ?? [],
       currentQueueItem.value?.id ?? null,
       Number.isNaN(positionTime.value) ? null : positionTime.value,

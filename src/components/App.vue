@@ -10,6 +10,7 @@ import { useStreamGuards } from "../composables/useStreamGuards";
 import { useSpaceToPlayPause } from "../composables/useSpaceToPlayPause";
 import { useReportPlayhead } from "../composables/useReportPlayhead";
 import { useHostControl } from "../composables/useHostControl";
+import { useSkipRemoved } from "../composables/useSkipRemoved";
 import { useResumeAfterReload } from "../composables/useResumeAfterReload";
 import { isHostHostname } from "../playhead";
 import { store } from "../store";
@@ -22,6 +23,7 @@ if (isHost) {
   useMediaSessionMetadata();
   useStreamGuards();
   useReportPlayhead();
+  useSkipRemoved();
   const toast = useToast();
   useResumeAfterReload(() =>
     toast.add({

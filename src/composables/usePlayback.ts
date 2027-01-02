@@ -180,7 +180,12 @@ export function usePlayback() {
    */
   const trackStarts = computed(() => {
     const starts: number[] = [];
-    const seen = new Set<string>();
+    // Crossed-off songs never play, so no track starts there.
+    const seen = new Set<string>(
+      activeQueue.value?.items
+        .filter(({ removed }) => removed)
+        .map(({ id }) => id)
+    );
     for (const { type, queueItemId, start } of store.playout?.ranges ?? []) {
       if (type !== "video" || !queueItemId || seen.has(queueItemId)) continue;
       seen.add(queueItemId);

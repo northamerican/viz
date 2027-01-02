@@ -27,7 +27,9 @@ const tabs = computed(() => [
     label: "Queue",
     value: "queue",
     icon: "i-lucide-list-music",
-    badge: activeQueue.value?.items.length || undefined,
+    badge:
+      activeQueue.value?.items.filter(({ removed }) => !removed).length ||
+      undefined,
   },
 ]);
 </script>

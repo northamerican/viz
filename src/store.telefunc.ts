@@ -1,6 +1,7 @@
 import type { PlayoutWithClock } from "Viz";
 import { AccountsDb } from "./server/db/AccountsDb";
 import { QueuesDb } from "./server/db/QueuesDb";
+import { VideosDb } from "./server/db/VideosDb";
 import { SettingsDb } from "./server/db/SettingsDb";
 import { PlayoutDb } from "./server/db/PlayoutDb";
 import { ensureFiller } from "./server/filler";
@@ -15,15 +16,33 @@ export async function onGetSettings() {
 }
 
 export async function onGetQueuesWithVideos() {
+  // Separate module instances (telefunc vs HTTP server): read from disk first.
+  await Promise.all([QueuesDb.read(), VideosDb.read(), PlayoutDb.read()]);
+  const { queueId: playingQueueId, entries } = PlayoutDb.session;
+  const streamed = new Set(
+    entries
+      .filter(({ type }) => type === "video")
+      .map(({ queueItemId }) => queueItemId)
+  );
   // Guest tokens let their owner remove songs, so they stay on the server.
-  return QueuesDb.queuesWithVideos.map((queue) => ({
-    ...queue,
-    items: queue.items.map((item) => {
-      const shared = { ...item };
-      delete shared.addedBy;
-      return shared;
-    }),
-  }));
+  return QueuesDb.queuesWithVideos.map((queue) => {
+    // Songs removed after they went into the stream stay listed (crossed
+    // off) until a new session starts; everything else drops them.
+    const items =
+      queue.id === playingQueueId
+        ? QueuesDb.getQueue(queue.id)
+            .items.filter(({ id, removed }) => !removed || streamed.has(id))
+            .map(QueuesDb.getItemWithVideo)
+        : queue.items;
+    return {
+      ...queue,
+      items: items.map((item) => {
+        const shared = { ...item };
+        delete shared.addedBy;
+        return shared;
+      }),
+    };
+  });
 }
 
 export async function onGetAccountsAsArray() {

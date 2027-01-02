@@ -180,3 +180,50 @@ export function previewTime(
   }
   return null;
 }
+
+/**
+ * The items to list: removed ones only while the stream still lists them (as
+ * crossed-off rows), so they vanish once a new session starts.
+ */
+export function visibleItems<T extends Pick<QueueItem, "id" | "removed">>(
+  items: T[],
+  ranges: PlayoutRange[]
+): T[] {
+  const listed = new Set(ranges.map(({ queueItemId }) => queueItemId));
+  return items.filter(({ id, removed }) => !removed || listed.has(id));
+}
+
+/**
+ * Where to go when the playhead reaches a removed song (`items` include the
+ * crossed-off ones): the start of the next listed video of a kept song, else
+ * the start of the next airable song in the queue. Null when the range under
+ * `current.time + lookAheadSec` isn't a removed song's video, or nothing
+ * later can air.
+ */
+export function removedSkipTarget(
+  ranges: PlayoutRange[],
+  items: AirableItem[],
+  current: { range: PlayoutRange; time: number },
+  lookAheadSec = 0.3
+):
+  { kind: "stream"; time: number } | { kind: "item"; point: ItemPoint } | null {
+  const probe = current.time + lookAheadSec;
+  const index = ranges.findIndex(
+    ({ start, end }) => probe >= start && probe < end
+  );
+  const under = index >= 0 ? ranges[index] : current.range;
+  if (!isVideo(under)) return null;
+  const removedId = under.queueItemId!;
+  if (!items.find(({ id }) => id === removedId)?.removed) return null;
+
+  const isRemoved = (id: string | null) =>
+    !!items.find((item) => item.id === id)?.removed;
+  const from = index >= 0 ? index : ranges.indexOf(under);
+  const next = ranges
+    .slice(from + 1)
+    .find((range) => isVideo(range) && !isRemoved(range.queueItemId));
+  if (next) return { kind: "stream", time: next.start };
+
+  const point = nextPoint(items, removedId);
+  return point ? { kind: "item", point } : null;
+}

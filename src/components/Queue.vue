@@ -32,6 +32,7 @@ import { formatDuration } from "../helpers";
 import { usePlayback } from "../composables/usePlayback";
 import { useStreamRestart } from "../composables/useStreamRestart";
 import { PlayerId } from "../types/VizPlayer";
+import { visibleItems } from "../queuePoint";
 
 const { currentQueueItem, currentRange, positionTime, seekableEnd } =
   usePlayback();
@@ -65,13 +66,25 @@ const itemTypeIcon = (type: ItemType) => {
   }
 };
 
+// Crossed-off songs (removed, but still in the live stream) are listed but
+// don't count as part of the queue.
+const listedItems = computed(() =>
+  visibleItems(
+    props.queue.items,
+    props.queue.active ? (store.playout?.ranges ?? []) : []
+  )
+);
+const keptItems = computed(() =>
+  props.queue.items.filter(({ removed }) => !removed)
+);
+
 /** "12 tracks · 3 interstitials · 48:10" */
 const summary = computed(() => {
   const count = (type: ItemType) =>
-    props.queue.items.filter((item) => item.type === type).length;
+    keptItems.value.filter((item) => item.type === type).length;
   const plural = (n: number, word: string) =>
     `${n} ${word}${n === 1 ? "" : "s"}`;
-  const duration = props.queue.items.reduce(
+  const duration = keptItems.value.reduce(
     (total, item) => total + (item.video?.duration ?? 0),
     0
   );
@@ -295,11 +308,8 @@ onMounted(() => {
       </div>
     </template>
   </PanelHeader>
-  <div class="queue-item" v-if="props.queue.items.length">
-    <template
-      v-for="item in [null, ...props.queue.items]"
-      :key="item?.id ?? 'start'"
-    >
+  <div class="queue-item" v-if="listedItems.length">
+    <template v-for="item in [null, ...listedItems]" :key="item?.id ?? 'start'">
       <QueueItemRow
         v-if="item"
         :item="item"

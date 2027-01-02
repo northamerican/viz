@@ -9,7 +9,9 @@ import {
   planJump,
   previewTime,
   previousPoint,
+  removedSkipTarget,
   streamTimeOf,
+  visibleItems,
 } from "./queuePoint";
 import type { AirableItem } from "./queuePoint";
 
@@ -193,4 +195,72 @@ test("previewTime skips non-airable items and counts only encoded time", () => {
   assert.equal(previewTime(items, { queueItemId: "c", time: 2 }), 14);
   assert.equal(previewTime(items, { queueItemId: "b", time: 0 }), null);
   assert.equal(previewTime(items, { queueItemId: "x", time: 0 }), null);
+});
+
+test("visibleItems keeps removed items only while they're in the ranges", () => {
+  const items = [
+    item("a"),
+    item("x", [6], { removed: true }),
+    item("y", [6], { removed: true }),
+    item("b"),
+  ];
+  const ranges = [range("video", "a", 0, 6), range("video", "x", 6, 12)];
+  assert.deepEqual(
+    visibleItems(items, ranges).map(({ id }) => id),
+    ["a", "x", "b"]
+  );
+  assert.deepEqual(
+    visibleItems(items, []).map(({ id }) => id),
+    ["a", "b"]
+  );
+});
+
+// a 0-6, filler 6-8, x (removed) 8-14, b 14-20.
+const skipRanges = [
+  range("video", "a", 0, 6),
+  range("filler", null, 6, 8),
+  range("video", "x", 8, 14),
+  range("video", "b", 14, 20),
+];
+const skipItems = [item("a"), item("x", [6], { removed: true }), item("b")];
+const at = (time: number) => ({
+  range: skipRanges.find(({ start, end }) => time >= start && time < end)!,
+  time,
+});
+
+test("removedSkipTarget: null on a kept song or filler", () => {
+  assert.equal(removedSkipTarget(skipRanges, skipItems, at(2)), null);
+  assert.equal(removedSkipTarget(skipRanges, skipItems, at(6.5)), null);
+  assert.equal(removedSkipTarget(skipRanges, skipItems, at(15)), null);
+});
+
+test("removedSkipTarget: next kept listed range", () => {
+  assert.deepEqual(removedSkipTarget(skipRanges, skipItems, at(9)), {
+    kind: "stream",
+    time: 14,
+  });
+});
+
+test("removedSkipTarget: looks ahead", () => {
+  assert.deepEqual(removedSkipTarget(skipRanges, skipItems, at(7.8)), {
+    kind: "stream",
+    time: 14,
+  });
+  assert.equal(removedSkipTarget(skipRanges, skipItems, at(7.5)), null);
+});
+
+test("removedSkipTarget: nothing later listed → next airable", () => {
+  const ranges = [range("video", "a", 0, 6), range("video", "x", 6, 12)];
+  const items = [item("a"), item("x", [6], { removed: true }), item("b")];
+  assert.deepEqual(
+    removedSkipTarget(ranges, items, { range: ranges[1], time: 7 }),
+    { kind: "item", point: { queueItemId: "b", time: 0 } }
+  );
+  assert.equal(
+    removedSkipTarget(ranges, [item("a"), item("x", [6], { removed: true })], {
+      range: ranges[1],
+      time: 7,
+    }),
+    null
+  );
 });

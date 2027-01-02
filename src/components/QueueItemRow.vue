@@ -222,6 +222,8 @@ let gesture: {
 
 const onPointerDown = (e: PointerEvent) => {
   if (e.button !== 0) return;
+  // Crossed off: still in the stream, but it never plays, so nothing to seek.
+  if (props.item.removed) return;
   if ((e.target as Element).closest(".actions")) return;
   // A finger landing on a moving list means "stop", not "scrub" or "play".
   const now = performance.now();
@@ -321,6 +323,7 @@ const cancelGesture = () => {
         dragging: dragTime !== null,
         playable,
         unplayable: !playable,
+        removed: item.removed,
         'over-unseekable': overUnseekable,
         downloading: item.video?.downloading,
       },
@@ -333,7 +336,7 @@ const cancelGesture = () => {
     @pointerleave="hoverFraction = null"
   >
     <div
-      v-if="queueActive || item.video?.downloading"
+      v-if="!item.removed && (queueActive || item.video?.downloading)"
       class="seek-bg"
       aria-hidden="true"
     />
@@ -378,7 +381,7 @@ const cancelGesture = () => {
       class="track-length text-xs text-muted tabular-nums"
       v-text="formatDuration(item.video.duration)"
     />
-    <div class="actions">
+    <div v-if="!item.removed" class="actions">
       <ActionsMenu :options="actions" />
     </div>
   </ListItem>
@@ -397,6 +400,17 @@ const cancelGesture = () => {
 
   &.playable:not(.over-unseekable) {
     cursor: pointer;
+  }
+
+  /* Deleted but still in the stream until a new one starts: crossed off. */
+  &.removed {
+    cursor: default;
+    color: var(--ui-text-dimmed);
+
+    .track-name,
+    .track-artists {
+      text-decoration: line-through;
+    }
   }
 
   /* Not in the stream yet (or can't air): dimmed but still readable. */
