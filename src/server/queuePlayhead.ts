@@ -156,6 +156,17 @@ export function sessionStart(
   if (start.from === "top") return { cursorQueueItemId: null, startAt: null };
   const index = queue.items.findIndex((item) => item.id === start.queueItemId);
   if (index < 0) throw new Error("That song is no longer in the queue");
+  if (start.time) {
+    return resumePoint(
+      queue.items,
+      {
+        queueItemId: start.queueItemId,
+        videoId: queue.items[index].videoId,
+        time: start.time,
+      },
+      getVideo
+    );
+  }
   return {
     cursorQueueItemId: queue.items[index - 1]?.id ?? null,
     startAt: null,

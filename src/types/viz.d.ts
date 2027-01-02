@@ -102,7 +102,7 @@ declare module "Viz" {
   export type QueueStart =
     | { from: "playhead" }
     | { from: "top" }
-    | { from: "item"; queueItemId: string };
+    | { from: "item"; queueItemId: string; time?: number };
 
   export type PlayoutSession = {
     id: string;

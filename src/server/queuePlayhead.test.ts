@@ -287,6 +287,40 @@ test("sessionStart from an item that is no longer in the queue throws", () => {
   );
 });
 
+test("sessionStart item with time starts at that segment", () => {
+  const queue = { items: [item("a"), item("b")] } as Queue;
+  assert.deepEqual(
+    sessionStart(queue, { from: "item", queueItemId: "b", time: 7 }, getVideo),
+    {
+      cursorQueueItemId: "a",
+      startAt: { queueItemId: "b", videoId: "vb", segment: 1 },
+    }
+  );
+});
+
+test("sessionStart item with time 0 or no time starts the song from 0", () => {
+  const queue = { items: [item("a"), item("b")] } as Queue;
+  const expected = { cursorQueueItemId: "a", startAt: null as null };
+  assert.deepEqual(
+    sessionStart(queue, { from: "item", queueItemId: "b", time: 0 }, getVideo),
+    expected
+  );
+  assert.deepEqual(
+    sessionStart(queue, { from: "item", queueItemId: "b" }, getVideo),
+    expected
+  );
+});
+
+test("sessionStart item with time on a removed item skips it", () => {
+  const queue = {
+    items: [item("a"), item("b", { removed: true })],
+  } as Queue;
+  assert.deepEqual(
+    sessionStart(queue, { from: "item", queueItemId: "b", time: 7 }, getVideo),
+    { cursorQueueItemId: "b", startAt: null }
+  );
+});
+
 test("sessionStart from the top has no cursor and no start", () => {
   const queue = { items: [item("a")] } as Queue;
   assert.deepEqual(sessionStart(queue, { from: "top" }, getVideo), {
