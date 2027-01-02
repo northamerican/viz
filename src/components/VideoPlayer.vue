@@ -11,10 +11,9 @@ import { isRemote, tvAvailable } from "../tvControl";
 import { useJump } from "../composables/useJump";
 import { formatDuration, nowPlayingText, videoThumbnailUrl } from "../helpers";
 const {
-  currentVideoTime,
   isPlaying,
-  totalDuration,
-  seekableEnd,
+  queueTime,
+  queueTotal,
   currentRange,
   currentQueueItem,
   playPause,
@@ -106,7 +105,9 @@ const transportUi = {
   leadingIcon: "max-sm:size-6",
 };
 
-const barTime = computed(() => dragTime.value ?? currentVideoTime.value);
+// The bar is the whole active queue: elapsed is where the TV is in it, even
+// after a jump started a new stream partway in.
+const barTime = computed(() => dragTime.value ?? queueTime.value);
 const currentTimeDisplay = computed(() => formatDuration(barTime.value));
 </script>
 
@@ -219,7 +220,7 @@ const currentTimeDisplay = computed(() => formatDuration(barTime.value));
               variant="outline"
               :ui="transportUi"
               aria-label="Back 10 seconds"
-              :disabled="currentVideoTime <= 0 || noTv"
+              :disabled="queueTime <= 0 || noTv || jumping"
               @click="skipBy(-10)"
             />
           </UTooltip>
@@ -237,7 +238,7 @@ const currentTimeDisplay = computed(() => formatDuration(barTime.value));
               variant="outline"
               :ui="transportUi"
               aria-label="Forward 10 seconds"
-              :disabled="currentVideoTime >= seekableEnd || noTv"
+              :disabled="queueTime >= queueTotal || noTv || jumping"
               @click="skipBy(10)"
             />
           </UTooltip>
@@ -258,14 +259,14 @@ const currentTimeDisplay = computed(() => formatDuration(barTime.value));
         }}</span>
         <Seeker
           :value="barTime"
-          :max="totalDuration"
-          :disabled="noTv || totalDuration <= 0 || jumping"
+          :max="queueTotal"
+          :disabled="noTv || queueTotal <= 0 || jumping"
           @preview="onPreview"
           @seek="onSeek"
           @cancel="endDrag"
         />
         <span class="time-display">{{
-          totalDuration ? formatDuration(totalDuration) : "–"
+          queueTotal ? formatDuration(queueTotal) : "–"
         }}</span>
       </div>
     </div>

@@ -8,11 +8,12 @@ import {
 } from "../playhead";
 import {
   barPoint,
-  encodedDuration,
   fillerTransportPoints,
-  isAirable,
   nextPoint,
+  pointAtQueueTime,
   previousPoint,
+  queueDuration,
+  queueTimeAt,
   type ItemPoint,
 } from "../queuePoint";
 import { isRemote, sendControl, toggleTv, tvShowsPlaying } from "../tvControl";
@@ -79,6 +80,12 @@ export function usePlayback() {
     ownPlaying.value = true;
   };
 
+  // A new src pauses the element without a "pause" event (and rejects a
+  // pending play()), so re-read it rather than keep showing "playing".
+  const handleEmptied = (e: Event) => {
+    ownPlaying.value = !(e.target as HTMLMediaElement).paused;
+  };
+
   const handleTimeUpdate = () => {
     if (store.videoEl) {
       ownTime.value = store.videoEl.currentTime;
@@ -104,6 +111,7 @@ export function usePlayback() {
   const setupListeners = (el: HTMLMediaElement) => {
     el.addEventListener("pause", handlePause);
     el.addEventListener("play", handlePlay);
+    el.addEventListener("emptied", handleEmptied);
 
     timeEvents.forEach((eventType) => {
       el.addEventListener(eventType, handleTimeUpdate);
@@ -116,6 +124,7 @@ export function usePlayback() {
   const cleanupListeners = (el: HTMLMediaElement) => {
     el.removeEventListener("pause", handlePause);
     el.removeEventListener("play", handlePlay);
+    el.removeEventListener("emptied", handleEmptied);
 
     timeEvents.forEach((eventType) => {
       el.removeEventListener(eventType, handleTimeUpdate);
@@ -128,46 +137,6 @@ export function usePlayback() {
 
   /** End of what the stream lists so far (released up to ~45 s ahead). */
   const listedEnd = computed(() => store.playout?.ranges.at(-1)?.end ?? 0);
-
-  /**
-   * Ready video the server hasn't released into the stream yet: the rest of
-   * the item airing last, plus every item after it that has video (items
-   * still encoding count what's encoded so far; undownloaded ones count 0).
-   */
-  const unreleasedDuration = computed(() => {
-    const queue = activeQueue.value;
-    const playout = store.playout;
-    if (!queue || !playout || playout.offAir) return 0;
-
-    const releasedByItem = new Map<string, number>();
-    for (const range of playout.ranges) {
-      if (range.type !== "video" || !range.queueItemId) continue;
-      // A mid-song start skipped the first videoOffset seconds: not unreleased.
-      const released =
-        releasedByItem.get(range.queueItemId) ?? range.videoOffset;
-      releasedByItem.set(range.queueItemId, released + range.end - range.start);
-    }
-    const lastVideo = playout.ranges.findLast(({ type }) => type === "video");
-    const cursorIndex = lastVideo
-      ? queue.items.findIndex(({ id }) => id === lastVideo.queueItemId)
-      : -1;
-
-    return queue.items
-      .slice(Math.max(cursorIndex, 0))
-      .filter(isAirable)
-      .reduce((total, { id, video }) => {
-        const released = releasedByItem.get(id) ?? 0;
-        return total + Math.max(0, encodedDuration(video) - released);
-      }, 0);
-  });
-
-  // Released + still to be released. The player can only seek up to
-  // seekableEnd (Safari also holds back the last ~3 target durations).
-  const totalDuration = computed(() =>
-    Math.round(
-      Math.max(seekableEnd.value, listedEnd.value + unreleasedDuration.value)
-    )
-  );
 
   /** The stream range (video or filler) under the playhead. */
   const currentRange = computed(() =>
@@ -197,10 +166,30 @@ export function usePlayback() {
     el.currentTime = Math.max(start, Math.min(time, seekableEnd.value));
   };
 
+  /** Where the TV is in the active queue (s), whichever stream is airing. */
+  const queueTime = computed(() =>
+    activeQueue.value
+      ? queueTimeAt(
+          store.playout?.ranges ?? [],
+          activeQueue.value.items,
+          currentVideoTime.value
+        )
+      : 0
+  );
+  /** The active queue's length: every airable song's encoded time. */
+  const queueTotal = computed(() =>
+    activeQueue.value ? queueDuration(activeQueue.value.items) : 0
+  );
+
+  /** Where a queue time lands (null: nothing can air). */
+  const queueTarget = (time: number) =>
+    activeQueue.value ? pointAtQueueTime(activeQueue.value.items, time) : null;
+
+  // Queue time, not stream time: a skip past what's listed starts a new stream.
   const skipBy = (seconds: number) =>
     isRemote
       ? void sendControl({ action: "skip", seconds })
-      : seekStream(currentVideoTime.value + seconds);
+      : jumpToPoint(queueTarget(queueTime.value + seconds));
 
   /**
    * Next and Previous targets, from the current song: the one under the
@@ -246,18 +235,12 @@ export function usePlayback() {
     else jumpToPoint(transportPoints.value.previous);
   };
 
-  /** Where the bar's `time` lands in the queue (null: nothing can air). */
-  const barTarget = (time: number) =>
-    activeQueue.value
-      ? barPoint(store.playout?.ranges ?? [], activeQueue.value.items, time)
-      : null;
+  /** Jump to a queue time on the bar: instant within the stream, else a new one. */
+  const seekBar = (time: number) => jumpToPoint(queueTarget(time));
 
-  /** Jump to a point on the bar: instant within the stream, else a new one. */
-  const seekBar = (time: number) => jumpToPoint(barTarget(time));
-
-  /** Show the frame at a bar time in the preview player; the TV is untouched. */
+  /** Show the frame at a queue time in the preview player; the TV is untouched. */
   const previewBar = (time: number) => {
-    const point = barTarget(time);
+    const point = queueTarget(time);
     const queueId = activeQueue.value?.id;
     store.previewPoint = point && queueId ? { queueId, ...point } : null;
   };
@@ -282,7 +265,8 @@ export function usePlayback() {
     positionTime,
     isPlaying,
     activeQueue,
-    totalDuration,
+    queueTime,
+    queueTotal,
     seekableEnd,
     currentRange,
     currentQueueItem,

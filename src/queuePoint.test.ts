@@ -9,6 +9,9 @@ import {
   nextPoint,
   planJump,
   previewTime,
+  pointAtQueueTime,
+  queueDuration,
+  queueTimeAt,
   previousPoint,
   removedSkipTarget,
   streamSeekPlan,
@@ -373,4 +376,45 @@ test("fillerTransportPoints: filler before any song → next listed song; Previo
     ).previous,
     { queueItemId: "d", time: 0 }
   );
+});
+
+test("queueDuration sums airable encoded time", () => {
+  assert.equal(queueDuration(queue), 36);
+  assert.equal(queueDuration([]), 0);
+});
+
+test("pointAtQueueTime walks airable items and clamps", () => {
+  assert.deepEqual(pointAtQueueTime(queue, 0), { queueItemId: "a", time: 0 });
+  assert.deepEqual(pointAtQueueTime(queue, 20), { queueItemId: "b", time: 2 });
+  // c is removed: 30 s is 0 s into d.
+  assert.deepEqual(pointAtQueueTime(queue, 30), { queueItemId: "d", time: 0 });
+  assert.deepEqual(pointAtQueueTime(queue, 999), { queueItemId: "d", time: 6 });
+  assert.deepEqual(pointAtQueueTime(queue, -5), { queueItemId: "a", time: 0 });
+  assert.equal(pointAtQueueTime([item("x", null)], 3), null);
+});
+
+test("queueTimeAt: a stream that started an hour in shows queue time, not 0", () => {
+  // Session started at b, 4 s in (mid-song start).
+  const ranges = [range("video", "b", 0, 8, 4), range("video", "d", 8, 14)];
+  assert.equal(queueTimeAt(ranges, queue, 0), 22);
+  assert.equal(queueTimeAt(ranges, queue, 5), 27);
+  assert.equal(queueTimeAt(ranges, queue, 9), 31);
+});
+
+test("queueTimeAt: Standby holds at the end of the song before it; a removed song at the next song's start", () => {
+  const standby: PlayoutRange = {
+    ...range("filler", null, 18, 24),
+    afterQueueItemId: "a",
+  };
+  assert.equal(
+    queueTimeAt([range("video", "a", 0, 18), standby], queue, 20),
+    18
+  );
+  const ranges = [
+    range("video", "b", 0, 12),
+    range("video", "c", 12, 24),
+    range("video", "d", 24, 30),
+  ];
+  assert.equal(queueTimeAt(ranges, queue, 15), 30);
+  assert.equal(queueTimeAt([], queue, 5), 0);
 });

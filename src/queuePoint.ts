@@ -281,3 +281,70 @@ export function removedSkipTarget(
     .find((range) => !(isVideo(range) && isRemoved(range.queueItemId)));
   return after ? { kind: "stream", time: after.start } : null;
 }
+
+/** Queue time: airable songs' encoded time, back to back, from the queue's top. */
+export function queueDuration(items: AirableItem[]): number {
+  return items.reduce(
+    (total, item) =>
+      total + (isAirable(item) ? encodedDuration(item.video) : 0),
+    0
+  );
+}
+
+/** Queue time before an item (its start; null if it isn't in `items`). */
+function queueTimeBefore(items: AirableItem[], queueItemId: string) {
+  let before = 0;
+  for (const item of items) {
+    if (item.id === queueItemId) return before;
+    if (isAirable(item)) before += encodedDuration(item.video);
+  }
+  return null;
+}
+
+/** The song and time into it at a queue time, clamped to the queue (null: nothing airs). */
+export function pointAtQueueTime(
+  items: AirableItem[],
+  queueTime: number
+): ItemPoint | null {
+  let remaining = Math.max(0, queueTime);
+  let last: ItemPoint | null = null;
+  for (const item of items) {
+    if (!isAirable(item)) continue;
+    const duration = encodedDuration(item.video);
+    if (remaining < duration) return { queueItemId: item.id, time: remaining };
+    remaining -= duration;
+    last = { queueItemId: item.id, time: duration };
+  }
+  return last;
+}
+
+/**
+ * Queue time of a stream time, so the timeline shows where the TV is in the
+ * queue whichever stream is airing. Standby holds at the end of the song
+ * before it; a removed song (skipped) sits at the next song's start.
+ */
+export function queueTimeAt(
+  ranges: PlayoutRange[],
+  items: AirableItem[],
+  streamTime: number
+): number {
+  const range =
+    ranges.find(({ start, end }) => streamTime >= start && streamTime < end) ??
+    ranges.findLast(({ start }) => start <= streamTime);
+  if (!range) return 0;
+  if (isVideo(range)) {
+    const item = items.find(({ id }) => id === range.queueItemId);
+    const before = queueTimeBefore(items, range.queueItemId!) ?? 0;
+    if (!item || !isAirable(item)) return before;
+    const into =
+      range.videoOffset + Math.min(streamTime, range.end) - range.start;
+    return before + Math.min(into, encodedDuration(item.video));
+  }
+  const after = range.afterQueueItemId;
+  if (!after) return 0;
+  const before = queueTimeBefore(items, after) ?? 0;
+  const item = items.find(({ id }) => id === after);
+  return item && isAirable(item)
+    ? before + encodedDuration(item.video)
+    : before;
+}
