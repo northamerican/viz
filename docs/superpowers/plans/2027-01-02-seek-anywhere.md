@@ -202,6 +202,7 @@
   - Click: current row → `jumpTo({ …, time: clicked item time }, { play: true })`; other rows (any queue) → `jumpTo({ …, time: 0 }, { play: true })`.
   - Touch/pen drags: unchanged gating (`canScrubRow`, cancel if the song changed before release); now they and mouse drags all commit on release. Mouse drags still roam across rows.
   - `Queue.vue`: pass `:queue-id="props.queue.id"`, drop `:seekable-end`.
+  - Crossed-off rows (`item.removed`, Task 5) stay inert: reachable 0, no click, no scrub, and a mouse drag roaming onto one holds the last position.
 - [ ] **Step 1: Update** `src/scrubGesture.test.ts` only if `scrubGesture.ts` changes (it shouldn't); run `npm test` — Expected: PASS.
 - [ ] **Step 2: Implement** the behaviour above.
 - [ ] **Step 3: Verify**: `npx vue-tsc --noEmit && npx eslint src/components/QueueItemRow.vue src/components/Queue.vue`; by hand in Safari: scrub a song far down the active queue (preview, one reload on release); click a row in another queue (it becomes the playing queue, starts at that song); mouse-drag a row in another queue (starts at the dragged point); touch-drag a non-playing row (nothing); pause 2 min, resume, delete a released song before it plays (skipped, no "Nothing playing").
