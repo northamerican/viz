@@ -17,6 +17,7 @@ export const store: VizStore = reactive({
   playout: null,
   clock: null,
   hostPlayhead: null,
+  previewPoint: null,
   view: {
     // Library
     account: null,

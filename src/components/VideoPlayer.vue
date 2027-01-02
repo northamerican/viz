@@ -5,6 +5,7 @@ import { aspectRatioWide, m3u8Path } from "../consts";
 import { usePlayback } from "../composables/usePlayback";
 import AirPlayControl from "./AirPlayControl.vue";
 import Seeker from "./Seeker.vue";
+import PreviewPlayer from "./PreviewPlayer.vue";
 import { useAirPlayState } from "../composables/useAirPlayState";
 import { isRemote, sendSeek, tvAvailable } from "../tvControl";
 import { formatDuration, nowPlayingText, videoThumbnailUrl } from "../helpers";
@@ -138,6 +139,7 @@ const currentTimeDisplay = computed(() =>
           Playing on AirPlay
         </div>
       </template>
+      <PreviewPlayer :width="receiverWidth" :squash="displaySquish" />
     </div>
     <div class="deck flex min-w-64 flex-1 flex-col gap-3">
       <div class="now-playing flex min-w-0 items-center gap-3">

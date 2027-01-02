@@ -25,6 +25,7 @@ declare module 'vue' {
     PanelHeader: typeof import('./src/components/PanelHeader.vue')['default']
     Playlist: typeof import('./src/components/Playlist.vue')['default']
     Playlists: typeof import('./src/components/Playlists.vue')['default']
+    PreviewPlayer: typeof import('./src/components/PreviewPlayer.vue')['default']
     Queue: typeof import('./src/components/Queue.vue')['default']
     QueueItemDialog: typeof import('./src/components/QueueItemDialog.vue')['default']
     QueueItemRow: typeof import('./src/components/QueueItemRow.vue')['default']

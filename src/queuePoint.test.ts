@@ -144,6 +144,16 @@ test("planJump: listed and seekable → seek; listed but past seekableEnd → se
   });
 });
 
+test("planJump: a remote never plans a seek into the hold-back", () => {
+  const ranges = [range("video", "a", 0, 60)];
+  const point = { queueId: "q", queueItemId: "a", time: 50 };
+  // Listed end 60 minus liveHoldBackSec (24): 36.
+  assert.deepEqual(planJump(point, "q", ranges, 36), {
+    kind: "session",
+    point,
+  });
+});
+
 test("nextPoint skips removed and errored", () => {
   const items = [
     item("a"),

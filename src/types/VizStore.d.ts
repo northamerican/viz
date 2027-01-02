@@ -6,6 +6,7 @@ import type {
   QueueWithVideos,
 } from "Viz";
 import type { ReceivedClock, ReceivedPlayhead } from "../playhead";
+import type { QueuePoint } from "../queuePoint";
 import { SourceId } from "./VizSource";
 
 export type ReceiverAspectRatios = number;
@@ -42,6 +43,8 @@ export type VizStoreData = {
     queueId: string | null;
   };
   settings: VizSettings;
+  /** Where a drag is previewing (frames only; the TV moves on release); null when not dragging. */
+  previewPoint: QueuePoint | null;
 };
 
 export type VizStoreMethods = {
