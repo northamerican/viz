@@ -144,6 +144,22 @@ test("played keeps songs removed after they aired, but not interstitials", () =>
   );
 });
 
+test("played includes earlier songs from before this stream started", () => {
+  // A new stream started at c (e.g. a jump): a and b aired in an earlier
+  // stream, so the current ranges don't mention them.
+  const encoded = { video: { duration: 100, segmentDurations: [50, 50] } };
+  const items = [
+    item("a", encoded),
+    item("b", encoded),
+    item("e", { ...encoded, error: "download failed" }),
+    item("c", encoded),
+  ];
+  assert.deepEqual(
+    played(items, [range("c", 0, 100)], "c", 10).map(({ id }) => id),
+    ["a", "b"]
+  );
+});
+
 test("after skipping back, songs that come up again aren't also listed as played", () => {
   const items = [item("a"), item("b")];
   // b aired (110–200), then the host went back to a.

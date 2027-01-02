@@ -1,4 +1,5 @@
 import type { PlayoutRange, QueueItemWithVideo } from "Viz";
+import { isAirable } from "./queuePoint";
 
 /**
  * How far into an item the playhead is. An item can air as several video
@@ -78,9 +79,11 @@ export function upNext(
 }
 
 /**
- * Songs that have had their turn, oldest first: before the current item (or
- * the standby point) in the queue, and started on the stream by now. Songs
- * the queue skipped (errors, not downloaded) never aired, so aren't listed.
+ * Songs that have had their turn, oldest first: every song before the current
+ * item (or the standby point) in the queue, like the host's seek bar, so
+ * songs from earlier streams count too. A song counts if it can play, or if it
+ * aired in this stream (removed after airing). Songs that can't play (errors,
+ * not downloaded) are left out.
  */
 export function played(
   items: QueueItemWithVideo[],
@@ -96,5 +99,8 @@ export function played(
   );
   return items
     .slice(0, nowIndex(items, ranges, currentItemId, time))
-    .filter(({ id, type }) => type === "track" && started.has(id));
+    .filter(
+      (item) =>
+        item.type === "track" && (isAirable(item) || started.has(item.id))
+    );
 }
