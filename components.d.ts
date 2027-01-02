@@ -28,6 +28,7 @@ declare module 'vue' {
     Queue: typeof import('./src/components/Queue.vue')['default']
     QueueItemDialog: typeof import('./src/components/QueueItemDialog.vue')['default']
     QueueItemRow: typeof import('./src/components/QueueItemRow.vue')['default']
+    QueueMenu: typeof import('./src/components/QueueMenu.vue')['default']
     Queues: typeof import('./src/components/Queues.vue')['default']
     Seeker: typeof import('./src/components/Seeker.vue')['default']
     Settings: typeof import('./src/components/Settings.vue')['default']
