@@ -5,11 +5,13 @@ export const hlsPath = "/hls";
 /** Finished per-queue playlists (`/preview/<queueId>.m3u8`) for the drag preview. */
 export const previewPath = "/preview";
 /**
- * How far behind a remote's listed stream end a seek may land: the host's
- * player holds back ~3 target durations (Safari) plus report lag, so past this
- * a remote starts a new session instead of seeking.
+ * How far behind the listed stream end a remote assumes the host's player can
+ * seek: Safari holds back ~3 target durations (~24 s) behind the live edge;
+ * one more target duration (8 s) covers playlist and report lag. Past this a
+ * remote starts a new session instead of seeking (and the host page, which
+ * checks its own player's seekable end, does the same for remote seeks).
  */
-export const liveHoldBackSec = 24;
+export const liveHoldBackSec = 32;
 export const eventsPath = "/events";
 /** Beacon target for the host page's last ("gone") playhead report. */
 export const playheadPath = "/playhead";

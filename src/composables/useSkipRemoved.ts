@@ -1,8 +1,8 @@
 import { computed, watch } from "vue";
 import { store } from "../store";
-import { removedSkipTarget } from "../queuePoint";
+import { removedSkipTarget, streamSeekPlan } from "../queuePoint";
 import { usePlayback } from "./usePlayback";
-import { useJump } from "./useJump";
+import { seekableEnd, useJump } from "./useJump";
 
 /** A skip that hasn't visibly worked after this long may be tried again. */
 const retryAfterMs = 5000;
@@ -56,11 +56,20 @@ export function useSkipRemoved() {
     if (pending?.key === key && Date.now() - pending.at < retryAfterMs) return;
     pending = { key, at: Date.now() };
 
-    if (target.kind === "stream") {
-      if (store.videoEl) store.videoEl.currentTime = target.time;
-    } else {
+    if (target.kind === "item") {
       jumpTo({ queueId: queue.id, ...target.point });
+      return;
     }
+    // Listed but past what the player can reach (Safari would clamp, and the
+    // deleted song would play on): jump there instead, in a new session.
+    const plan = streamSeekPlan(
+      ranges,
+      queue.items,
+      target.time,
+      seekableEnd()
+    );
+    if (plan.kind === "jump") jumpTo({ queueId: queue.id, ...plan.point });
+    else if (store.videoEl) store.videoEl.currentTime = plan.time;
   };
 
   watch([currentVideoTime, removedKey, () => store.playout], skipIfRemoved);

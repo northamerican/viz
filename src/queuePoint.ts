@@ -132,6 +132,53 @@ export function planJump(
   return { kind: "session", point };
 }
 
+/**
+ * How to carry out a seek to stream `time`: directly when the player can reach
+ * it (at or before its seekable end), otherwise a jump to the queue point under
+ * that time on the bar, which starts a new session when it must. With nothing
+ * airable to jump to, a plain seek (the player clamps it).
+ */
+export function streamSeekPlan(
+  ranges: PlayoutRange[],
+  items: AirableItem[],
+  time: number,
+  seekableEnd: number
+): { kind: "seek"; time: number } | { kind: "jump"; point: ItemPoint } {
+  if (time <= seekableEnd) return { kind: "seek", time };
+  const point = barPoint(ranges, items, time);
+  return point ? { kind: "jump", point } : { kind: "seek", time };
+}
+
+/**
+ * Next and Previous from filler (Standby) `range`: Next is the first airable
+ * song after the one the filler follows (none after trailing Standby; the next
+ * listed song when it follows none); Previous restarts the last airable song
+ * at or before it, else the first airable one.
+ */
+export function fillerTransportPoints(
+  ranges: PlayoutRange[],
+  items: AirableItem[],
+  range: PlayoutRange,
+  time: number
+): { next: ItemPoint | null; previous: ItemPoint | null } {
+  const afterId = range.afterQueueItemId;
+  let next: ItemPoint | null;
+  if (afterId !== null) {
+    next = nextPoint(items, afterId);
+  } else {
+    const after = barPoint(ranges, items, time);
+    next = after && { queueItemId: after.queueItemId, time: 0 };
+  }
+  const afterIndex =
+    afterId === null ? -1 : items.findIndex(({ id }) => id === afterId);
+  const before =
+    items.slice(0, afterIndex + 1).findLast(isAirable) ?? items.find(isAirable);
+  return {
+    next,
+    previous: before ? { queueItemId: before.id, time: 0 } : null,
+  };
+}
+
 /** Start of the first airable song after `afterItemId` (null: from the top). */
 export function nextPoint(
   items: AirableItem[],

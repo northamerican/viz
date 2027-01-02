@@ -1,4 +1,5 @@
 import { readonly, ref, watch } from "vue";
+import type { PlayoutSummary } from "Viz";
 import { store } from "../store";
 import { liveHoldBackSec } from "../consts";
 import { isRemote, sendControl } from "../tvControl";
@@ -11,7 +12,7 @@ import { useStreamRestart } from "./useStreamRestart";
 const jumping = ref(false);
 
 /** How far this page can seek into the live stream. */
-function seekableEnd() {
+export function seekableEnd() {
   if (isRemote) {
     const listedEnd = store.playout?.ranges.at(-1)?.end ?? 0;
     return Math.max(0, listedEnd - liveHoldBackSec);
@@ -68,10 +69,46 @@ export function useJump() {
   const toast = useToast();
   const { startNewSession } = useStreamRestart();
 
-  const jumpTo = async (point: QueuePoint, opts: { play?: boolean } = {}) => {
+  /**
+   * Run `task` under the shared guard: ignored while another jump or session
+   * start is in flight; a failure shows as a toast.
+   */
+  const guarded = async (task: () => Promise<void>, failedTitle: string) => {
     if (jumping.value) return;
     jumping.value = true;
     try {
+      await task();
+    } catch (error) {
+      toast.add({
+        title: error instanceof Error ? error.message : failedTitle,
+        icon: "i-lucide-circle-alert",
+        color: "error",
+      });
+    } finally {
+      jumping.value = false;
+    }
+  };
+
+  /** Point the player at a new session, and hold the guard until it plays. */
+  const startSession = async (summary: PlayoutSummary) => {
+    await startNewSession(summary);
+    // The new stream isn't playable yet (the player's seekable is empty
+    // until it loads): keep ignoring presses until it is, or 10 s pass.
+    await whenSessionPlayable(summary.sessionId);
+  };
+
+  /** Play a queue in a new session (Play, Play from here), under the guard. */
+  const playQueue = (
+    queueId: string,
+    start: Parameters<typeof onActivateQueue>[1]
+  ) =>
+    guarded(
+      async () => startSession(await onActivateQueue(queueId, start)),
+      "Couldn't play the queue"
+    );
+
+  const jumpTo = (point: QueuePoint, opts: { play?: boolean } = {}) =>
+    guarded(async () => {
       const activeQueueId =
         store.queues.find(({ active }) => active)?.id ?? null;
       const plan = planJump(
@@ -92,25 +129,14 @@ export function useJump() {
         }
         return;
       }
-      const summary = await onActivateQueue(plan.point.queueId, {
-        from: "item",
-        queueItemId: plan.point.queueItemId,
-        time: plan.point.time,
-      });
-      await startNewSession(summary);
-      // The new stream isn't playable yet (the player's seekable is empty
-      // until it loads): keep ignoring presses until it is, or 10 s pass.
-      await whenSessionPlayable(summary.sessionId);
-    } catch (error) {
-      toast.add({
-        title: error instanceof Error ? error.message : "Couldn't jump there",
-        icon: "i-lucide-circle-alert",
-        color: "error",
-      });
-    } finally {
-      jumping.value = false;
-    }
-  };
+      await startSession(
+        await onActivateQueue(plan.point.queueId, {
+          from: "item",
+          queueItemId: plan.point.queueItemId,
+          time: plan.point.time,
+        })
+      );
+    }, "Couldn't jump there");
 
-  return { jumping: readonly(jumping), jumpTo };
+  return { jumping: readonly(jumping), jumpTo, playQueue };
 }

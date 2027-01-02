@@ -9,6 +9,7 @@ import {
 import {
   barPoint,
   encodedDuration,
+  fillerTransportPoints,
   isAirable,
   nextPoint,
   previousPoint,
@@ -203,8 +204,8 @@ export function usePlayback() {
 
   /**
    * Next and Previous targets, from the current song: the one under the
-   * playhead, or from Standby the one just before it (Previous restarts it)
-   * and the one after it (Next).
+   * playhead, or from Standby the last airable one before it (Previous
+   * restarts it) and the one after it (Next; none after trailing Standby).
    */
   const transportPoints = computed<{
     next: ItemPoint | null;
@@ -217,12 +218,7 @@ export function usePlayback() {
     const time = currentVideoTime.value;
     const range = ranges.find(({ start, end }) => time >= start && time < end);
     if (range && (range.type !== "video" || !range.queueItemId)) {
-      const after = barPoint(ranges, items, time);
-      const before = range.afterQueueItemId ?? items.find(isAirable)?.id;
-      return {
-        next: after && { queueItemId: after.queueItemId, time: 0 },
-        previous: before ? { queueItemId: before, time: 0 } : null,
-      };
+      return fillerTransportPoints(ranges, items, range, time);
     }
     const current = barPoint(ranges, items, time);
     return {

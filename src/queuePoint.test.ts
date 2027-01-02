@@ -4,12 +4,14 @@ import type { PlayoutRange } from "Viz";
 import {
   barPoint,
   encodedDuration,
+  fillerTransportPoints,
   isAirable,
   nextPoint,
   planJump,
   previewTime,
   previousPoint,
   removedSkipTarget,
+  streamSeekPlan,
   streamTimeOf,
   visibleItems,
 } from "./queuePoint";
@@ -276,4 +278,99 @@ test("removedSkipTarget: nothing later listed → next airable, else Standby", (
 
   // Nothing listed after it yet.
   assert.equal(removedSkipTarget(ranges, [item("a"), x], current), null);
+});
+
+test("streamSeekPlan: within the seekable end → seek there", () => {
+  const ranges = [range("video", "a", 0, 18), range("video", "b", 18, 30)];
+  assert.deepEqual(streamSeekPlan(ranges, queue, 10, 20), {
+    kind: "seek",
+    time: 10,
+  });
+  assert.deepEqual(streamSeekPlan(ranges, queue, 20, 20), {
+    kind: "seek",
+    time: 20,
+  });
+});
+
+test("streamSeekPlan: past the seekable end → jump to the queue point there", () => {
+  const ranges = [range("video", "a", 0, 18), range("video", "b", 18, 30)];
+  assert.deepEqual(streamSeekPlan(ranges, queue, 25, 6), {
+    kind: "jump",
+    point: { queueItemId: "b", time: 7 },
+  });
+  // Past the listed end too: the queue's encoded video beyond it.
+  assert.deepEqual(streamSeekPlan(ranges, queue, 31, 6), {
+    kind: "jump",
+    point: { queueItemId: "d", time: 1 },
+  });
+});
+
+test("streamSeekPlan: past the seekable end with nothing airable → seek (clamped)", () => {
+  assert.deepEqual(streamSeekPlan([], [item("a", null)], 25, 6), {
+    kind: "seek",
+    time: 25,
+  });
+});
+
+const fillerRange = (
+  start: number,
+  end: number,
+  afterQueueItemId: string | null
+): PlayoutRange => ({ ...range("filler", null, start, end), afterQueueItemId });
+
+test("fillerTransportPoints: mid-song filler → Next is the song after, not a restart", () => {
+  // a still encoding: filler spliced in, then a continues at offset 12.
+  const standby = fillerRange(12, 18, "a");
+  const ranges = [
+    range("video", "a", 0, 12),
+    standby,
+    range("video", "a", 18, 24, 12),
+  ];
+  assert.deepEqual(fillerTransportPoints(ranges, queue, standby, 14), {
+    next: { queueItemId: "b", time: 0 },
+    previous: { queueItemId: "a", time: 0 },
+  });
+});
+
+test("fillerTransportPoints: trailing Standby → no Next", () => {
+  const standby = fillerRange(6, 30, "d");
+  const ranges = [range("video", "d", 0, 6), standby];
+  assert.deepEqual(fillerTransportPoints(ranges, queue, standby, 10), {
+    next: null,
+    previous: { queueItemId: "d", time: 0 },
+  });
+});
+
+test("fillerTransportPoints: Standby after a removed song → Previous is the last airable before it", () => {
+  // c is removed (crossed off) and the last listed song.
+  const standby = fillerRange(12, 30, "c");
+  const ranges = [
+    range("video", "b", 0, 6),
+    range("video", "c", 6, 12),
+    standby,
+  ];
+  assert.deepEqual(fillerTransportPoints(ranges, queue, standby, 14), {
+    next: { queueItemId: "d", time: 0 },
+    previous: { queueItemId: "b", time: 0 },
+  });
+});
+
+test("fillerTransportPoints: filler before any song → next listed song; Previous falls back to the first airable", () => {
+  const standby = fillerRange(0, 6, null);
+  const ranges = [standby, range("video", "b", 6, 18)];
+  assert.deepEqual(fillerTransportPoints(ranges, queue, standby, 2), {
+    next: { queueItemId: "b", time: 0 },
+    previous: { queueItemId: "a", time: 0 },
+  });
+  // Only unairable items at or before it: also the first airable.
+  const afterRemoved = fillerRange(0, 6, "c");
+  assert.deepEqual(
+    fillerTransportPoints(
+      [afterRemoved],
+      [item("c", [6], { removed: true }), item("d")],
+      afterRemoved,
+      2
+    ).previous,
+    { queueItemId: "d", time: 0 }
+  );
 });
