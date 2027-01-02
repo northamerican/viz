@@ -196,9 +196,9 @@ export function visibleItems<T extends Pick<QueueItem, "id" | "removed">>(
 /**
  * Where to go when the playhead reaches a removed song (`items` include the
  * crossed-off ones): the start of the next listed video of a kept song, else
- * the start of the next airable song in the queue. Null when the range under
- * `current.time + lookAheadSec` isn't a removed song's video, or nothing
- * later can air.
+ * the start of the next airable song in the queue, else the next listed range
+ * (Standby). Null when the range under `current.time + lookAheadSec` isn't a
+ * removed song's video, or the stream lists nothing after it yet.
  */
 export function removedSkipTarget(
   ranges: PlayoutRange[],
@@ -225,5 +225,12 @@ export function removedSkipTarget(
   if (next) return { kind: "stream", time: next.start };
 
   const point = nextPoint(items, removedId);
-  return point ? { kind: "item", point } : null;
+  if (point) return { kind: "item", point };
+
+  // Nothing else can air: move on into whatever the stream lists next
+  // (Standby), so the removed song still doesn't play out.
+  const after = ranges
+    .slice(from + 1)
+    .find((range) => !(isVideo(range) && isRemoved(range.queueItemId)));
+  return after ? { kind: "stream", time: after.start } : null;
 }

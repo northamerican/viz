@@ -249,18 +249,22 @@ test("removedSkipTarget: looks ahead", () => {
   assert.equal(removedSkipTarget(skipRanges, skipItems, at(7.5)), null);
 });
 
-test("removedSkipTarget: nothing later listed → next airable", () => {
+test("removedSkipTarget: nothing later listed → next airable, else Standby", () => {
   const ranges = [range("video", "a", 0, 6), range("video", "x", 6, 12)];
-  const items = [item("a"), item("x", [6], { removed: true }), item("b")];
+  const x = item("x", [6], { removed: true });
+  const current = { range: ranges[1], time: 7 };
   assert.deepEqual(
-    removedSkipTarget(ranges, items, { range: ranges[1], time: 7 }),
+    removedSkipTarget(ranges, [item("a"), x, item("b")], current),
     { kind: "item", point: { queueItemId: "b", time: 0 } }
   );
-  assert.equal(
-    removedSkipTarget(ranges, [item("a"), item("x", [6], { removed: true })], {
-      range: ranges[1],
-      time: 7,
-    }),
-    null
-  );
+
+  // Nothing airable later, but the stream lists filler after it.
+  const withFiller = [...ranges, range("filler", null, 12, 18)];
+  assert.deepEqual(removedSkipTarget(withFiller, [item("a"), x], current), {
+    kind: "stream",
+    time: 12,
+  });
+
+  // Nothing listed after it yet.
+  assert.equal(removedSkipTarget(ranges, [item("a"), x], current), null);
 });
