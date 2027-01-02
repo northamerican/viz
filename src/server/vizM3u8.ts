@@ -1,14 +1,16 @@
 import { hlsSegmentPath, pinnedTargetDuration } from "./consts";
 import { PlayoutDb } from "./db/PlayoutDb";
-import { publish } from "./playout";
+import { publish, withPlayout } from "./playout";
 
 let warnedTargetDuration = 0;
 
 export async function vizM3u8() {
   await publish();
-  await PlayoutDb.read();
-
-  const { entries, startTime, offAir, clock } = PlayoutDb.session;
+  // Queued so this read can't swap in a stale session mid-write elsewhere.
+  const { entries, startTime, offAir, clock } = await withPlayout(async () => {
+    await PlayoutDb.read();
+    return PlayoutDb.session;
+  });
   const allDurations = entries.flatMap(({ durations }) => durations);
   const totalDuration = allDurations.reduce((total, d) => total + d, 0);
 

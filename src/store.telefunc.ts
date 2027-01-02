@@ -3,8 +3,9 @@ import { AccountsDb } from "./server/db/AccountsDb";
 import { QueuesDb } from "./server/db/QueuesDb";
 import { VideosDb } from "./server/db/VideosDb";
 import { SettingsDb } from "./server/db/SettingsDb";
-import { PlayoutDb } from "./server/db/PlayoutDb";
+import { PlayoutDb, summarize } from "./server/db/PlayoutDb";
 import { ensureFiller } from "./server/filler";
+import { withPlayout } from "./server/playout";
 import { appUrl } from "./server/consts";
 
 export async function onGetAppUrl() {
@@ -17,8 +18,15 @@ export async function onGetSettings() {
 
 export async function onGetQueuesWithVideos() {
   // Separate module instances (telefunc vs HTTP server): read from disk first.
-  await Promise.all([QueuesDb.read(), VideosDb.read(), PlayoutDb.read()]);
-  const { queueId: playingQueueId, entries } = PlayoutDb.session;
+  // PlayoutDb reads wait in the playout queue so they can't clobber a write.
+  const [{ queueId: playingQueueId, entries }] = await Promise.all([
+    withPlayout(async () => {
+      await PlayoutDb.read();
+      return PlayoutDb.session;
+    }),
+    QueuesDb.read(),
+    VideosDb.read(),
+  ]);
   const streamed = new Set(
     entries
       .filter(({ type }) => type === "video")
@@ -50,10 +58,14 @@ export async function onGetAccountsAsArray() {
 }
 
 export async function onGetPlayout(): Promise<PlayoutWithClock> {
-  await PlayoutDb.read();
-  const { id, clock, clockAt } = PlayoutDb.session;
+  // Waits in the playout queue so it can't clobber a write in progress.
+  const session = await withPlayout(async () => {
+    await PlayoutDb.read();
+    return PlayoutDb.session;
+  });
+  const { id, clock, clockAt } = session;
   return {
-    ...PlayoutDb.summary,
+    ...summarize(session),
     // Fallback "now" for pages that don't get a host playhead.
     clock:
       clock === undefined || clockAt === undefined

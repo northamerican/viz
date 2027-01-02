@@ -1,7 +1,7 @@
 import type { PlayoutSummary, QueueStart } from "Viz";
 import { QueuesDb } from "./db/QueuesDb";
 import { VideosDb } from "./db/VideosDb";
-import { PlayoutDb } from "./db/PlayoutDb";
+import { PlayoutDb, summarize } from "./db/PlayoutDb";
 import { withPlayout } from "./playout";
 import { getHostPlayhead } from "./hostPlayhead";
 import { playheadAt, sessionStart, tvStreamTime } from "./queuePlayhead";
@@ -35,7 +35,11 @@ export function activateQueue(
     const { cursorQueueItemId, startAt } = sessionStart(queue, start, getVideo);
     await QueuesDb.playQueue(queueId);
     await QueuesDb.setPlayhead(queueId, null);
-    await PlayoutDb.resetSession(queueId, cursorQueueItemId, startAt);
-    return PlayoutDb.summary;
+    const fresh = await PlayoutDb.resetSession(
+      queueId,
+      cursorQueueItemId,
+      startAt
+    );
+    return summarize(fresh);
   });
 }

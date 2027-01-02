@@ -1,7 +1,7 @@
 import type { PlayoutSummary } from "Viz";
 import { QueuesDb } from "../server/db/QueuesDb";
 import { VideosDb } from "../server/db/VideosDb";
-import { PlayoutDb } from "../server/db/PlayoutDb";
+import { PlayoutDb, summarize } from "../server/db/PlayoutDb";
 import { withPlayout } from "../server/playout";
 import { downloadQueue } from "../server/queueDownloader";
 
@@ -39,8 +39,7 @@ export async function onDeleteQueue(
     await Promise.all([readDbs(), PlayoutDb.read()]);
     const { replacedActive } = await QueuesDb.deleteQueue(queueId);
     if (!replacedActive) return null;
-    await PlayoutDb.resetSession(QueuesDb.activeQueue.id);
-    return PlayoutDb.summary;
+    return summarize(await PlayoutDb.resetSession(QueuesDb.activeQueue.id));
   });
   // The replacement queue is active now; only the active queue downloads.
   if (summary) downloadQueue();

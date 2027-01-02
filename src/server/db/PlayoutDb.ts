@@ -56,9 +56,12 @@ export const PlayoutDb = {
     startAt: SessionStart | null = null
   ) {
     await playoutDb.read();
-    playoutDb.data.session = newSession(queueId, cursorQueueItemId, startAt);
+    // Return our own copy: a concurrent read() can swap playoutDb.data back
+    // to the on-disk (old) session while write() is pending.
+    const session = newSession(queueId, cursorQueueItemId, startAt);
+    playoutDb.data.session = session;
     await playoutDb.write();
-    return playoutDb.data.session;
+    return session;
   },
 
   get summary(): PlayoutSummary {
