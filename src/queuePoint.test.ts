@@ -185,6 +185,15 @@ test("previousPoint restarts past 3 s, else previous airable", () => {
   assert.equal(previousPoint(items, null), null);
 });
 
+test("previousPoint: before the session's first song is still a target", () => {
+  // The stream may start at b; the queue order still puts a before it.
+  const items = [item("a"), item("b"), item("c")];
+  assert.deepEqual(previousPoint(items, { queueItemId: "b", time: 1 }), {
+    queueItemId: "a",
+    time: 0,
+  });
+});
+
 test("previewTime skips non-airable items and counts only encoded time", () => {
   const items = [
     item("a", [6, 6]), // still encoding: only 12 s so far

@@ -1,28 +1,22 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-// A range input shaded as played | seekable | not seekable yet. Values past
-// seekableMax snap back to it; the parent does the actual seeking.
+// A range input shaded as played | rest. Dragging emits `preview` with each
+// value; releasing emits `seek`. The parent does the previewing and seeking.
 const props = defineProps<{
   value: number;
   max: number;
-  seekableMax: number;
+  disabled: boolean;
 }>();
-const emit = defineEmits<{ seek: [time: number] }>();
+const emit = defineEmits<{ preview: [time: number]; seek: [time: number] }>();
 
-const percentOfMax = (seconds: number) =>
-  props.max ? `${Math.min(100, (seconds / props.max) * 100)}%` : "0%";
 const fill = computed(() => ({
-  "--played": percentOfMax(props.value),
-  "--seekable": percentOfMax(props.seekableMax),
+  "--played": props.max
+    ? `${Math.min(100, (props.value / props.max) * 100)}%`
+    : "0%",
 }));
 
-const onInput = (e: Event) => {
-  const input = e.target as HTMLInputElement;
-  const time = Math.min(+input.value, props.seekableMax);
-  if (time !== +input.value) input.value = String(time);
-  emit("seek", time);
-};
+const timeOf = (e: Event) => +(e.target as HTMLInputElement).value;
 </script>
 
 <template>
@@ -34,9 +28,9 @@ const onInput = (e: Event) => {
     step="0.1"
     :max="max"
     :style="fill"
-    :disabled="seekableMax <= 0"
-    title="Shaded: queued, not seekable yet"
-    @input="onInput"
+    :disabled="disabled"
+    @input="emit('preview', timeOf($event))"
+    @change="emit('seek', timeOf($event))"
   />
 </template>
 
@@ -50,8 +44,7 @@ const onInput = (e: Event) => {
   background: linear-gradient(
     to right,
     var(--ui-primary) 0 var(--played),
-    color-mix(in oklab, var(--track) 35%, transparent) 0 var(--seekable),
-    color-mix(in oklab, var(--track) 12%, transparent) 0
+    color-mix(in oklab, var(--track) 35%, transparent) 0
   );
   cursor: pointer;
   outline: none;

@@ -6,8 +6,16 @@ import {
   resolveStreamTime,
   skipFillerTime,
 } from "../playhead";
-import { encodedDuration, isAirable } from "../queuePoint";
+import {
+  barPoint,
+  encodedDuration,
+  isAirable,
+  nextPoint,
+  previousPoint,
+  type ItemPoint,
+} from "../queuePoint";
 import { isRemote, sendControl, toggleTv, tvShowsPlaying } from "../tvControl";
+import { useJump } from "./useJump";
 
 const timeEvents = ["loadeddata", "timeupdate", "durationchange", "progress"];
 
@@ -17,6 +25,7 @@ const timeEvents = ["loadeddata", "timeupdate", "durationchange", "progress"];
  * it, and controls are sent to the host page to carry out.
  */
 export function usePlayback() {
+  const { jumpTo } = useJump();
   const ownTime = ref(0);
   const ownSeekableEnd = ref(0);
   const ownPlaying = ref(false);
@@ -173,27 +182,6 @@ export function usePlayback() {
     return activeQueue.value.items.find(({ id }) => id === queueItemId);
   });
 
-  /**
-   * Where each track starts in the stream, in airing order. An item can air
-   * as several video ranges (filler interleaved while it encodes); its first
-   * range is where the track starts.
-   */
-  const trackStarts = computed(() => {
-    const starts: number[] = [];
-    // Crossed-off songs never play, so no track starts there.
-    const seen = new Set<string>(
-      activeQueue.value?.items
-        .filter(({ removed }) => removed)
-        .map(({ id }) => id)
-    );
-    for (const { type, queueItemId, start } of store.playout?.ranges ?? []) {
-      if (type !== "video" || !queueItemId || seen.has(queueItemId)) continue;
-      seen.add(queueItemId);
-      starts.push(start);
-    }
-    return starts;
-  });
-
   /** Seek within what the player can reach (Safari holds back the live edge). */
   const seekStream = (time: number) => {
     if (isRemote) {
@@ -213,47 +201,69 @@ export function usePlayback() {
       ? void sendControl({ action: "skip", seconds })
       : seekStream(currentVideoTime.value + seconds);
 
-  // Small margin so a seek that lands exactly on a start counts as "there".
-  const startEpsilon = 0.25;
-
-  /** Start of the next track, if it's already seekable. */
-  const nextTrackStart = computed(() => {
-    const start = trackStarts.value.find(
-      (start) => start > currentVideoTime.value + startEpsilon
-    );
-    return start !== undefined && start <= seekableEnd.value
-      ? start
-      : undefined;
-  });
-
-  const nextTrack = () => {
-    if (isRemote) {
-      sendControl({ action: "next" });
-      return;
+  /**
+   * Next and Previous targets, from the current song: the one under the
+   * playhead, or from Standby the one just before it (Previous restarts it)
+   * and the one after it (Next).
+   */
+  const transportPoints = computed<{
+    next: ItemPoint | null;
+    previous: ItemPoint | null;
+  }>(() => {
+    const queue = activeQueue.value;
+    const ranges = store.playout?.ranges;
+    if (!queue || !ranges) return { next: null, previous: null };
+    const { items } = queue;
+    const time = currentVideoTime.value;
+    const range = ranges.find(({ start, end }) => time >= start && time < end);
+    if (range && (range.type !== "video" || !range.queueItemId)) {
+      const after = barPoint(ranges, items, time);
+      const before = range.afterQueueItemId ?? items.find(isAirable)?.id;
+      return {
+        next: after && { queueItemId: after.queueItemId, time: 0 },
+        previous: before ? { queueItemId: before, time: 0 } : null,
+      };
     }
-    if (nextTrackStart.value !== undefined) seekStream(nextTrackStart.value);
+    const current = barPoint(ranges, items, time);
+    return {
+      next: current && nextPoint(items, current.queueItemId),
+      previous: previousPoint(items, current),
+    };
+  });
+  const canNext = computed(() => !!transportPoints.value.next);
+  const canPrevious = computed(() => !!transportPoints.value.previous);
+
+  const jumpToPoint = (point: ItemPoint | null) => {
+    const queueId = activeQueue.value?.id;
+    if (point && queueId) jumpTo({ queueId, ...point });
   };
 
-  /** Past this far into a track, "previous" restarts it instead. */
-  const restartThreshold = 3;
+  const nextTrack = () => {
+    if (isRemote) void sendControl({ action: "next" });
+    else jumpToPoint(transportPoints.value.next);
+  };
 
   // Like a music player: restart the current track, or go to the previous
-  // one when already near its start. From filler, the track before it counts
-  // as current.
+  // one when already near its start.
   const previousTrack = () => {
-    if (isRemote) {
-      sendControl({ action: "previous" });
-      return;
-    }
-    const starts = trackStarts.value;
-    const time = currentVideoTime.value;
-    const currentIndex = starts.findLastIndex(
-      (start) => start <= time + startEpsilon
-    );
-    if (currentIndex === -1) return seekStream(0);
-    const restart = time - starts[currentIndex] > restartThreshold;
-    const target = restart ? currentIndex : Math.max(currentIndex - 1, 0);
-    seekStream(starts[target]);
+    if (isRemote) void sendControl({ action: "previous" });
+    else jumpToPoint(transportPoints.value.previous);
+  };
+
+  /** Where the bar's `time` lands in the queue (null: nothing can air). */
+  const barTarget = (time: number) =>
+    activeQueue.value
+      ? barPoint(store.playout?.ranges ?? [], activeQueue.value.items, time)
+      : null;
+
+  /** Jump to a point on the bar: instant within the stream, else a new one. */
+  const seekBar = (time: number) => jumpToPoint(barTarget(time));
+
+  /** Show the frame at a bar time in the preview player; the TV is untouched. */
+  const previewBar = (time: number) => {
+    const point = barTarget(time);
+    const queueId = activeQueue.value?.id;
+    store.previewPoint = point && queueId ? { queueId, ...point } : null;
   };
 
   watch(
@@ -284,7 +294,10 @@ export function usePlayback() {
     seekStream,
     skipBy,
     nextTrack,
-    nextTrackStart,
     previousTrack,
+    canNext,
+    canPrevious,
+    seekBar,
+    previewBar,
   };
 }

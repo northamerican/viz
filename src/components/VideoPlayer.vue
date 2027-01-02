@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { store } from "../store";
 import { aspectRatioWide, m3u8Path } from "../consts";
 import { usePlayback } from "../composables/usePlayback";
@@ -7,7 +7,8 @@ import AirPlayControl from "./AirPlayControl.vue";
 import Seeker from "./Seeker.vue";
 import PreviewPlayer from "./PreviewPlayer.vue";
 import { useAirPlayState } from "../composables/useAirPlayState";
-import { isRemote, sendSeek, tvAvailable } from "../tvControl";
+import { isRemote, tvAvailable } from "../tvControl";
+import { useJump } from "../composables/useJump";
 import { formatDuration, nowPlayingText, videoThumbnailUrl } from "../helpers";
 const {
   currentVideoTime,
@@ -19,9 +20,13 @@ const {
   playPause,
   skipBy,
   nextTrack,
-  nextTrackStart,
   previousTrack,
+  canNext,
+  canPrevious,
+  seekBar,
+  previewBar,
 } = usePlayback();
+const { jumping } = useJump();
 const { isAirPlaying } = useAirPlayState();
 
 // Shown beside the video like a queue row: name over artists, and filler as
@@ -47,9 +52,18 @@ const mediaSrc = computed(() => {
   return url.href;
 });
 
-// The bar spans everything queued, but only the released part is seekable.
-const seekTo = (time: number) =>
-  isRemote ? sendSeek(time) : store.videoEl.fastSeek(time);
+// The bar spans everything queued. While dragging it shows (and previews)
+// where the thumb is; releasing jumps there once.
+const dragTime = ref<number | null>(null);
+const onPreview = (time: number) => {
+  dragTime.value = time;
+  previewBar(time);
+};
+const onSeek = (time: number) => {
+  seekBar(time);
+  dragTime.value = null;
+  store.previewPoint = null;
+};
 // A remote has nothing to control while the host page is closed.
 const noTv = computed(() => isRemote && !tvAvailable.value);
 
@@ -81,9 +95,8 @@ const transportUi = {
   leadingIcon: "max-sm:size-6",
 };
 
-const currentTimeDisplay = computed(() =>
-  formatDuration(currentVideoTime.value)
-);
+const barTime = computed(() => dragTime.value ?? currentVideoTime.value);
+const currentTimeDisplay = computed(() => formatDuration(barTime.value));
 </script>
 
 <template>
@@ -184,7 +197,7 @@ const currentTimeDisplay = computed(() =>
               variant="outline"
               :ui="transportUi"
               aria-label="Previous track"
-              :disabled="!store.playout || noTv"
+              :disabled="!canPrevious || noTv || jumping"
               @click="previousTrack"
             />
           </UTooltip>
@@ -224,7 +237,7 @@ const currentTimeDisplay = computed(() =>
               variant="outline"
               :ui="transportUi"
               aria-label="Next track"
-              :disabled="nextTrackStart === undefined || noTv"
+              :disabled="!canNext || noTv || jumping"
               @click="nextTrack"
             />
           </UTooltip>
@@ -233,10 +246,11 @@ const currentTimeDisplay = computed(() =>
           currentTimeDisplay
         }}</span>
         <Seeker
-          :value="currentVideoTime"
+          :value="barTime"
           :max="totalDuration"
-          :seekable-max="noTv ? 0 : seekableEnd"
-          @seek="seekTo"
+          :disabled="noTv || totalDuration <= 0"
+          @preview="onPreview"
+          @seek="onSeek"
         />
         <span class="time-display">{{
           totalDuration ? formatDuration(totalDuration) : "–"
