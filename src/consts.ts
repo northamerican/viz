@@ -2,6 +2,8 @@ import type { WidescreenFit } from "./types/VizStore";
 
 export const m3u8Path = "/m3u8";
 export const hlsPath = "/hls";
+/** Finished per-queue playlists (`/preview/<queueId>.m3u8`) for the drag preview. */
+export const previewPath = "/preview";
 export const eventsPath = "/events";
 /** Beacon target for the host page's last ("gone") playhead report. */
 export const playheadPath = "/playhead";

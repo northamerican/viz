@@ -1,5 +1,9 @@
 import { getLocalIp } from "./helpers";
 
+// Pure HLS constants live apart so tests can import them without this module's
+// LAN-IP and env side effects.
+export { hlsSegmentPath, pinnedTargetDuration } from "./hlsConsts";
+
 const localIp = getLocalIp();
 if (!localIp) throw "Unable to determine local IP";
 
@@ -16,16 +20,11 @@ export const oauthUrl = `http://127.0.0.1:${port}/`;
 export const projectRoot = new URL(import.meta.url + "/../../..").pathname;
 // Outside public/ so production builds don't copy the videos (served at /hls).
 export const hlsDir = `${projectRoot}media/hls/`;
-export const hlsSegmentPath = (
-  videoId: string,
-  segmentIndex: number | string
-) => `/hls/${videoId}/${videoId}${segmentIndex}.ts`;
 
 // HLS / playout
 // Main encoder forces a keyframe every hlsSegmentTime seconds, so segments stay
 // ~6 s and TARGETDURATION can be pinned (Apple requires it never changes).
 export const hlsSegmentTime = 6;
-export const pinnedTargetDuration = 8;
 // Safari/AVFoundation abandons a live playlist that stays unchanged for more
 // than ~1.5 × target duration (CoreMedia -12888, then -11866 "Stream ended
 // unexpectedly"), even with plenty of listed media left. The release frontier

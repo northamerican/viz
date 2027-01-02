@@ -14,12 +14,14 @@ import {
   hlsPath,
   m3u8Path,
   playheadPath,
+  previewPath,
   serverEventNames,
   controlEventName,
 } from "../consts";
 import { setHostPlayhead } from "./hostPlayhead";
 import { guestRewrite } from "./guestRouting";
 import { VideosDb } from "./db/VideosDb";
+import { QueuesDb } from "./db/QueuesDb";
 import { HttpStatusCode } from "axios";
 import "./vizEventEmitter";
 
@@ -32,7 +34,11 @@ app.use(express.text());
 // `npm run dev -- --requests` traces which host fetches the stream (e.g. an AirPlay receiver).
 if (process.argv.includes("--requests")) {
   app.use((req, _res, next) => {
-    if (req.path === m3u8Path || req.path.startsWith(hlsPath)) {
+    if (
+      req.path === m3u8Path ||
+      req.path.startsWith(hlsPath) ||
+      req.path.startsWith(previewPath)
+    ) {
       console.log(
         `[request] ${req.ip} ${req.method} ${req.originalUrl} "${req.get(
           "user-agent"
@@ -72,6 +78,21 @@ app.get(m3u8Path, compression({ filter: () => true }), async (_, res) => {
     .set("Cache-Control", "no-cache, no-store")
     .type("application/vnd.apple.mpegurl")
     .send(m3u8);
+});
+
+app.get(`${previewPath}/:file`, async (req, res) => {
+  const queueId = req.params.file.match(/^(.+)\.m3u8$/)?.[1];
+  if (!queueId) return res.sendStatus(HttpStatusCode.NotFound);
+
+  const { previewM3u8 } = await import("./previewM3u8");
+  await Promise.all([QueuesDb.read(), VideosDb.read()]);
+  const queue = QueuesDb.getQueue(queueId);
+  if (!queue) return res.sendStatus(HttpStatusCode.NotFound);
+
+  return res
+    .set("Cache-Control", "no-cache, no-store")
+    .type("application/vnd.apple.mpegurl")
+    .send(previewM3u8(queue.items, (id) => VideosDb.getVideo(id)));
 });
 
 app.use(hlsPath, express.static(hlsDir));
