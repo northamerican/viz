@@ -117,6 +117,8 @@ const onLoadedMetadata = () => {
       muted
       playsinline
       preload="auto"
+      disableremoteplayback
+      x-webkit-airplay="deny"
       :style="{
         width: props.width,
         transform: `scaleX(${props.squash})`,

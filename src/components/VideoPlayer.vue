@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { store } from "../store";
 import { aspectRatioWide, m3u8Path } from "../consts";
 import { usePlayback } from "../composables/usePlayback";
@@ -55,18 +55,26 @@ const mediaSrc = computed(() => {
 // The bar spans everything queued. While dragging it shows (and previews)
 // where the thumb is; releasing jumps there once.
 const dragTime = ref<number | null>(null);
+let dragTimeReset: ReturnType<typeof setTimeout> | undefined;
 const onPreview = (time: number) => {
+  clearTimeout(dragTimeReset);
   dragTime.value = time;
   previewBar(time);
 };
 const endDrag = () => {
+  clearTimeout(dragTimeReset);
   dragTime.value = null;
   store.previewPoint = null;
 };
 const onSeek = (time: number) => {
   seekBar(time);
-  endDrag();
+  store.previewPoint = null;
+  // Hold the released position until the player reports the jump, so the
+  // thumb doesn't flash back first.
+  clearTimeout(dragTimeReset);
+  dragTimeReset = setTimeout(() => (dragTime.value = null), 500);
 };
+onBeforeUnmount(() => clearTimeout(dragTimeReset));
 // A remote has nothing to control while the host page is closed.
 const noTv = computed(() => isRemote && !tvAvailable.value);
 
@@ -251,7 +259,7 @@ const currentTimeDisplay = computed(() => formatDuration(barTime.value));
         <Seeker
           :value="barTime"
           :max="totalDuration"
-          :disabled="noTv || totalDuration <= 0"
+          :disabled="noTv || totalDuration <= 0 || jumping"
           @preview="onPreview"
           @seek="onSeek"
           @cancel="endDrag"

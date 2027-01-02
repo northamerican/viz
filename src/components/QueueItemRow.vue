@@ -189,7 +189,12 @@ const scrubber: Scrubber = {
   },
 };
 onMounted(() => scrubbers.set(rowEl(), scrubber));
-onBeforeUnmount(() => scrubbers.delete(rowEl()));
+onBeforeUnmount(() => {
+  scrubbers.delete(rowEl());
+  // Unmounted mid-drag: don't leave the preview overlay stuck on.
+  clearTimeout(dragTimeReset);
+  if (isPreviewing()) store.previewPoint = null;
+});
 
 /** Press on this row. roams: the drag may scrub other rows (mouse); else it
  *  stays on this one (touch, where a drag may yet turn out to be a scroll).

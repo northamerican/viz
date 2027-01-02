@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onBeforeUnmount } from "vue";
 
 // A range input shaded as played | rest. Dragging emits `preview` with each
 // value; releasing emits `seek`. If the gesture ends without a `change` (the
@@ -18,7 +18,10 @@ const emit = defineEmits<{
 
 // A drag is open from its first `input` until `change` (or the cancel below).
 let dragging = false;
+let graceTimer: ReturnType<typeof setTimeout> | undefined;
 const onInput = (e: Event) => {
+  // A new drag: an earlier gesture's pending cancel mustn't end it.
+  if (!dragging) clearTimeout(graceTimer);
   dragging = true;
   emit("preview", timeOf(e));
 };
@@ -31,12 +34,15 @@ const onChange = (e: Event) => {
 const changeGraceMs = 100;
 const onGestureEnd = () => {
   if (!dragging) return;
-  setTimeout(() => {
+  clearTimeout(graceTimer);
+  graceTimer = setTimeout(() => {
     if (!dragging) return;
     dragging = false;
     emit("cancel");
   }, changeGraceMs);
 };
+
+onBeforeUnmount(() => clearTimeout(graceTimer));
 
 const fill = computed(() => ({
   "--played": props.max

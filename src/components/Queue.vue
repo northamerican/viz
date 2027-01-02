@@ -30,14 +30,13 @@ import { playerIcons } from "../playerIcons";
 import { onLoadPlaylist } from "./Playlists.telefunc";
 import { formatDuration } from "../helpers";
 import { usePlayback } from "../composables/usePlayback";
-import { useStreamRestart } from "../composables/useStreamRestart";
+import { useJump } from "../composables/useJump";
 import { PlayerId } from "../types/VizPlayer";
 import { visibleItems } from "../queuePoint";
 
 const { currentQueueItem, currentRange, positionTime } = usePlayback();
 const props = defineProps<{ queue: Queue; queues: Queue[] }>();
-const { startNewSession } = useStreamRestart();
-const toast = useToast();
+const { jumping, playQueue: playQueueFrom } = useJump();
 const queueItemDialogItem = ref<QueueItem>(null);
 // A getter, not the value: reading the playhead here would re-render the
 // whole queue on every timeupdate; only the playing row should.
@@ -123,18 +122,14 @@ const removeItem = async (queueItem: QueueItem) => {
 };
 
 // Every Play is a new stream session: the player's src changes to its URL.
+// It shares the jump guard, so a row or transport jump can't start a second
+// session meanwhile (and Play is ignored while one is in flight).
 const starting = ref(false);
 const playQueue = async (start: Parameters<typeof onActivateQueue>[1]) => {
-  if (starting.value) return;
+  if (jumping.value) return;
   starting.value = true;
   try {
-    await startNewSession(await onActivateQueue(props.queue.id, start));
-  } catch (error) {
-    toast.add({
-      title: error instanceof Error ? error.message : "Couldn't play the queue",
-      icon: "i-lucide-circle-alert",
-      color: "error",
-    });
+    await playQueueFrom(props.queue.id, start);
   } finally {
     starting.value = false;
   }
