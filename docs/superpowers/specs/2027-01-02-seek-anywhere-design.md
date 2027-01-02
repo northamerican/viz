@@ -14,7 +14,9 @@ Safari and AirPlay.
 
 ## Goals
 - **Next / Previous** always work when there's an airable song in that direction.
-- **Seek bar** reaches the whole bar.
+- **Seek bar** is the **whole active queue**, not the stream: it runs from the queue's first song
+  to its last, and every point on it is reachable. Play Queue, then a jump to a song an hour in,
+  starts a new stream but shows 1:00:00 elapsed.
 - **Queue rows** (any queue): every downloaded and encoded point can be clicked or scrubbed. The
   only stripes left mean "not downloaded/encoded yet".
 - **Preview while dragging** (bar and rows): the page shows real frames at the spot under the
@@ -95,9 +97,18 @@ resolves its target to a queue point, then jumps:
 `QueueStart`'s `"item"` variant gains an optional `time`; `sessionStart` passes
 `{ queueItemId, videoId, time }` to `resumePoint`. Without `time` it behaves as today.
 
-Bar time past `listedEnd` maps to a queue point by walking from the write head: the remainder of
-the last-aired item, then later airable items, with the same rules as `unreleasedDuration` so bar
-and target agree. Bar time inside the listed part maps through the session's ranges.
+### Queue time
+The bar, the elapsed/total display and ±10 s run on **queue time**: the active queue's airable
+songs' encoded durations laid back to back (no filler, removed and errored songs left out). It
+doesn't depend on which session is playing or where it started.
+- Total = `queueDuration(items)`.
+- Elapsed = `queueTimeAt(ranges, items, streamTime)`: the TV's stream time mapped through the
+  current session's ranges. Inside a kept song's range it's that song's start in queue time plus
+  the offset into it; on filler it holds at the end of the song before it; on a removed song's
+  range it's the start of the next kept song.
+- Bar target = `pointAtQueueTime(items, queueTime)`: walk the airable songs to the one containing
+  that time (clamped to the last song's end), giving a queue point that jumps as above.
+(These replace the earlier stream-time bar with `listedEnd` and `unreleasedDuration`.)
 
 ### Next / Previous
 - **Next**: start of the next airable song after the current one. Enabled whenever one exists.
@@ -108,8 +119,11 @@ and target agree. Bar time inside the listed part maps through the session's ran
 ### Seek bar
 - `Seeker` no longer clamps to `seekableMax` and no longer seeks on `input`: it emits
   `preview(time)` on `input` and `seek(time)` on `change` (release, or a keyboard step).
+- Its `max` is the queue total; its value is the queue-time elapsed (or the drag time while
+  dragging).
 - Shading: played | rest. The released/unreleased split is no longer shown.
 - While dragging, the time display shows the preview time.
+- ±10 s move by queue time and jump like any other target; disabled at the queue's start / end.
 
 ### Queue rows
 - Reachable part of a row = the song's encoded duration (still growing while it encodes). Stripes
@@ -138,8 +152,9 @@ Two cases, by whether the song is in the live stream:
 - **Not in the live stream** (its queue isn't playing, or none of it has been released): deleted
   outright, as today. The row goes, the bar closes up, Next skips it. No restart.
 - **In the live stream** (played, playing, or released ahead):
-  - The row stays, **crossed off** and dimmed, not clickable or scrubbable. Its stretch stays on
-    the bar; no bar/stream time conversion.
+  - The row stays, **crossed off** and dimmed, not clickable or scrubbable. It takes no space on
+    the bar (queue time leaves removed songs out); while its released segments are on screen the
+    elapsed time sits at the next kept song's start until the skip lands.
   - It never plays: deleting the **playing** song skips it at once; playback reaching a released
     deleted song skips it (looking slightly ahead, so none of it shows); a drag landing on its
     stretch lands past it. Skipping = seek to the next kept song's start if released, else a new
@@ -151,6 +166,13 @@ Two cases, by whether the song is in the live stream:
   only while its id is in the current `store.playout.ranges`, so rows vanish on a new session
   without a refetch. Server-side lists (downloader etc.) keep excluding removed items.
 
+### Stream state reads
+Starting a session returns the session it just created, not a re-read of the shared playout copy.
+Every read of the playout file (stream state, queue list, the live playlist, guest removal) runs in
+the playout queue (`withPlayout`). An unqueued read can swap the in-memory copy back to the
+on-disk old session mid-write; Play then got the old stream, the new one replaced the src a
+moment later, and `play()` was aborted.
+
 ### One restart at a time
 While a new session is starting, transport controls and row jumps are busy (like Queue.vue's
 `starting` guard); presses during it are ignored.
@@ -161,7 +183,7 @@ While a new session is starting, transport controls and row jumps are busy (like
 - Row jumps into an inactive queue or past the released part need a queue point, not a stream
   time: add a `jump` command carrying `{ queueId, queueItemId, time }` (or have the remote call
   `onActivateQueue` itself and send `restart`, as Play from here already does; builder's call).
-- A remote's bar end is the full bar, not `listedEnd`.
+- A remote's bar is the same queue-time bar as the host's.
 
 ## Left to the builder
 - Names, the preview overlay's look and size, where the queue-point helpers live (pure, tested
@@ -170,11 +192,13 @@ While a new session is starting, transport controls and row jumps are busy (like
 - The remote row-jump mechanism (above).
 
 ## Testing
-- Unit tests: bar time → queue point (listed part, past it, filler, removed stretches);
+- Unit tests: queue time ↔ stream time (`queueTimeAt`, `pointAtQueueTime`, `queueDuration`:
+  filler, removed songs, clamping); bar point → queue point;
   instant-vs-new-session decision; Next/Previous targets incl. before the session start;
   `sessionStart` with `time`; preview playlist contents (`ENDLIST`, no filler, deleted songs
   left out) and queue point → preview time.
-- By hand in Safari, AirPlay off and on: Next through a long song; drag the bar past the released
+- By hand in Safari, AirPlay off and on: Play Queue, then click a song an hour in (new stream,
+  elapsed shows ~1:00:00, keeps playing); Next through a long song; drag the bar past the released
   part and release (exactly one reload); drag inside it (no reload); scrub a song far down the
   queue; click a row in another queue; pause 2 min, resume, delete a released song before it plays;
   replay an ended session across a deleted song; touch drag on a non-playing row does nothing.
