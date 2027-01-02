@@ -59,10 +59,13 @@ const onPreview = (time: number) => {
   dragTime.value = time;
   previewBar(time);
 };
-const onSeek = (time: number) => {
-  seekBar(time);
+const endDrag = () => {
   dragTime.value = null;
   store.previewPoint = null;
+};
+const onSeek = (time: number) => {
+  seekBar(time);
+  endDrag();
 };
 // A remote has nothing to control while the host page is closed.
 const noTv = computed(() => isRemote && !tvAvailable.value);
@@ -251,6 +254,7 @@ const currentTimeDisplay = computed(() => formatDuration(barTime.value));
           :disabled="noTv || totalDuration <= 0"
           @preview="onPreview"
           @seek="onSeek"
+          @cancel="endDrag"
         />
         <span class="time-display">{{
           totalDuration ? formatDuration(totalDuration) : "–"

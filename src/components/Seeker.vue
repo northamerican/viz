@@ -2,13 +2,41 @@
 import { computed } from "vue";
 
 // A range input shaded as played | rest. Dragging emits `preview` with each
-// value; releasing emits `seek`. The parent does the previewing and seeking.
+// value; releasing emits `seek`. If the gesture ends without a `change` (the
+// thumb came back to where it started, or the pointer/touch was cancelled),
+// it emits `cancel` instead. The parent does the previewing and seeking.
 const props = defineProps<{
   value: number;
   max: number;
   disabled: boolean;
 }>();
-const emit = defineEmits<{ preview: [time: number]; seek: [time: number] }>();
+const emit = defineEmits<{
+  preview: [time: number];
+  seek: [time: number];
+  cancel: [];
+}>();
+
+// A drag is open from its first `input` until `change` (or the cancel below).
+let dragging = false;
+const onInput = (e: Event) => {
+  dragging = true;
+  emit("preview", timeOf(e));
+};
+const onChange = (e: Event) => {
+  dragging = false;
+  emit("seek", timeOf(e));
+};
+// `change` follows the release within the same gesture; wait a moment for it
+// so a real seek is never reported as a cancel.
+const changeGraceMs = 100;
+const onGestureEnd = () => {
+  if (!dragging) return;
+  setTimeout(() => {
+    if (!dragging) return;
+    dragging = false;
+    emit("cancel");
+  }, changeGraceMs);
+};
 
 const fill = computed(() => ({
   "--played": props.max
@@ -29,8 +57,13 @@ const timeOf = (e: Event) => +(e.target as HTMLInputElement).value;
     :max="max"
     :style="fill"
     :disabled="disabled"
-    @input="emit('preview', timeOf($event))"
-    @change="emit('seek', timeOf($event))"
+    @input="onInput"
+    @change="onChange"
+    @pointerup="onGestureEnd"
+    @pointercancel="onGestureEnd"
+    @touchend="onGestureEnd"
+    @touchcancel="onGestureEnd"
+    @blur="onGestureEnd"
   />
 </template>
 
