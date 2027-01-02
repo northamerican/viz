@@ -81,7 +81,10 @@ watch(
       return;
     }
     if (!oldPoint) showingFrame.value = false;
-    if (newTime === null) return;
+    if (newTime === null) {
+      showingFrame.value = false;
+      return;
+    }
     if (
       loaded?.queueId !== newPoint.queueId ||
       loaded.itemsKey !== itemsKey.value
@@ -91,6 +94,11 @@ watch(
   },
   { flush: "post", immediate: true }
 );
+
+// A seeked before this load's metadata belongs to a previous load.
+const onSeeked = () => {
+  if (metadataLoaded) showingFrame.value = true;
+};
 
 const onLoadedMetadata = () => {
   metadataLoaded = true;
@@ -116,7 +124,7 @@ const onLoadedMetadata = () => {
       }"
       class="block h-full max-w-none origin-top-left object-contain"
       @loadedmetadata="onLoadedMetadata"
-      @seeked="showingFrame = true"
+      @seeked="onSeeked"
     />
     <template v-if="point && !showingFrame">
       <img
