@@ -1,0 +1,182 @@
+import type { PlayoutRange, QueueItem, Video } from "Viz";
+
+// Pure helpers shared by client and server: types only, no db imports.
+
+/** A place in a queue: a song and the time into it. */
+export type QueuePoint = { queueId: string; queueItemId: string; time: number };
+export type ItemPoint = Omit<QueuePoint, "queueId">;
+
+export type AirableItem = Pick<QueueItem, "id" | "removed" | "error"> & {
+  video?: Pick<Video, "segmentDurations" | "error"> | null;
+};
+
+/** Seconds of the video encoded so far (0 when there is none). */
+export function encodedDuration(video: AirableItem["video"]): number {
+  return (video?.segmentDurations ?? []).reduce((total, d) => total + d, 0);
+}
+
+/** Whether the item can play: not removed or errored, with something encoded. */
+export function isAirable(item: AirableItem): boolean {
+  return (
+    !item.removed &&
+    !item.error &&
+    !!item.video &&
+    !item.video.error &&
+    encodedDuration(item.video) > 0
+  );
+}
+
+const isVideo = (range: PlayoutRange) =>
+  range.type === "video" && range.queueItemId !== null;
+
+/**
+ * Stream time of a song point, or null when the stream doesn't list that
+ * moment (before its first listed part, after its last, or the song isn't in
+ * the stream).
+ */
+export function streamTimeOf(
+  ranges: PlayoutRange[],
+  point: ItemPoint
+): number | null {
+  for (const range of ranges) {
+    if (!isVideo(range) || range.queueItemId !== point.queueItemId) continue;
+    const length = range.end - range.start;
+    if (
+      point.time >= range.videoOffset &&
+      point.time < range.videoOffset + length
+    ) {
+      return range.start + point.time - range.videoOffset;
+    }
+  }
+  return null;
+}
+
+/**
+ * The song point under `barTime` on the seek bar. Filler resolves to the next
+ * listed song's start; past what the stream lists, the bar continues through
+ * the queue's encoded video; past all of it, it clamps to the last encoded
+ * point. Null when nothing in the queue can air.
+ */
+export function barPoint(
+  ranges: PlayoutRange[],
+  items: AirableItem[],
+  barTime: number
+): ItemPoint | null {
+  const time = Math.max(0, barTime);
+  const listedEnd = ranges.at(-1)?.end ?? 0;
+
+  const index = ranges.findIndex(
+    (range) => time >= range.start && time < range.end
+  );
+  if (index >= 0) {
+    const range = ranges[index];
+    if (isVideo(range)) {
+      return {
+        queueItemId: range.queueItemId!,
+        time: range.videoOffset + time - range.start,
+      };
+    }
+    const next = ranges.slice(index + 1).find(isVideo);
+    if (next) {
+      return { queueItemId: next.queueItemId!, time: next.videoOffset };
+    }
+  }
+
+  // Walk from the write head: the rest of the last listed song, then each
+  // later airable song's encoded video.
+  let remaining = Math.max(0, time - listedEnd);
+  const lastVideo = ranges.findLast(isVideo);
+  const lastIndex = lastVideo
+    ? items.findIndex(({ id }) => id === lastVideo.queueItemId)
+    : -1;
+
+  if (lastVideo && lastIndex >= 0) {
+    const item = items[lastIndex];
+    const listedTo = lastVideo.videoOffset + (lastVideo.end - lastVideo.start);
+    const rest = isAirable(item)
+      ? Math.max(0, encodedDuration(item.video) - listedTo)
+      : 0;
+    if (remaining < rest) {
+      return { queueItemId: item.id, time: listedTo + remaining };
+    }
+    remaining -= rest;
+  }
+
+  for (const item of items.slice(lastIndex + 1)) {
+    if (!isAirable(item)) continue;
+    const duration = encodedDuration(item.video);
+    if (remaining < duration) return { queueItemId: item.id, time: remaining };
+    remaining -= duration;
+  }
+
+  const last = items.findLast(isAirable);
+  return last
+    ? { queueItemId: last.id, time: encodedDuration(last.video) }
+    : null;
+}
+
+/**
+ * Seek within the live stream when the point is listed and the player can
+ * reach it; otherwise a new session there.
+ */
+export function planJump(
+  point: QueuePoint,
+  activeQueueId: string | null,
+  ranges: PlayoutRange[],
+  seekableEnd: number
+): { kind: "seek"; time: number } | { kind: "session"; point: QueuePoint } {
+  if (point.queueId === activeQueueId) {
+    const time = streamTimeOf(ranges, point);
+    if (time !== null && time <= seekableEnd) return { kind: "seek", time };
+  }
+  return { kind: "session", point };
+}
+
+/** Start of the first airable song after `afterItemId` (null: from the top). */
+export function nextPoint(
+  items: AirableItem[],
+  afterItemId: string | null
+): ItemPoint | null {
+  let from = 0;
+  if (afterItemId !== null) {
+    const index = items.findIndex(({ id }) => id === afterItemId);
+    if (index < 0) return null;
+    from = index + 1;
+  }
+  const next = items.slice(from).find(isAirable);
+  return next ? { queueItemId: next.id, time: 0 } : null;
+}
+
+/**
+ * Restart the current song when past 3 s into it; otherwise the previous
+ * airable song's start (at the first song, its own start).
+ */
+export function previousPoint(
+  items: AirableItem[],
+  current: ItemPoint | null
+): ItemPoint | null {
+  if (!current) return null;
+  const restart = { queueItemId: current.queueItemId, time: 0 };
+  if (current.time > 3) return restart;
+  const index = items.findIndex(({ id }) => id === current.queueItemId);
+  const previous = items.slice(0, Math.max(index, 0)).findLast(isAirable);
+  return previous ? { queueItemId: previous.id, time: 0 } : restart;
+}
+
+/**
+ * Time of a song point on the preview playlist, which lists only airable
+ * songs' encoded video back to back. Null when the song isn't airable.
+ */
+export function previewTime(
+  items: AirableItem[],
+  point: ItemPoint
+): number | null {
+  let before = 0;
+  for (const item of items) {
+    if (item.id === point.queueItemId) {
+      return isAirable(item) ? before + point.time : null;
+    }
+    if (isAirable(item)) before += encodedDuration(item.video);
+  }
+  return null;
+}

@@ -1,0 +1,186 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { PlayoutRange } from "Viz";
+import {
+  barPoint,
+  encodedDuration,
+  isAirable,
+  nextPoint,
+  planJump,
+  previewTime,
+  previousPoint,
+  streamTimeOf,
+} from "./queuePoint";
+import type { AirableItem } from "./queuePoint";
+
+const item = (
+  id: string,
+  durations: number[] | null = [6, 6, 6],
+  props: Partial<AirableItem> = {}
+): AirableItem => ({
+  id,
+  removed: false,
+  error: "",
+  video: durations && { segmentDurations: durations, error: "" },
+  ...props,
+});
+
+const range = (
+  type: "video" | "filler",
+  queueItemId: string | null,
+  start: number,
+  end: number,
+  videoOffset = 0
+): PlayoutRange => ({
+  type,
+  queueItemId,
+  afterQueueItemId: null,
+  start,
+  end,
+  videoOffset,
+});
+
+// a 18 s encoded, b 12 s, c removed, d 6 s.
+const queue = [
+  item("a", [6, 6, 6]),
+  item("b", [6, 6]),
+  item("c", [6, 6], { removed: true }),
+  item("d", [6]),
+];
+
+test("encodedDuration sums segments; isAirable rejects removed, errored, video error, nothing encoded", () => {
+  assert.equal(encodedDuration(item("a", [6, 6, 3]).video), 15);
+  assert.equal(encodedDuration(null), 0);
+  assert.equal(encodedDuration(undefined), 0);
+  assert.equal(isAirable(item("a")), true);
+  assert.equal(isAirable(item("a", [6], { removed: true })), false);
+  assert.equal(isAirable(item("a", [6], { error: "boom" })), false);
+  assert.equal(
+    isAirable(item("a", [6], { video: { segmentDurations: [6], error: "x" } })),
+    false
+  );
+  assert.equal(isAirable(item("a", [])), false);
+  assert.equal(isAirable(item("a", null)), false);
+});
+
+test("barPoint: inside a video range", () => {
+  const ranges = [range("video", "a", 0, 12)];
+  assert.deepEqual(barPoint(ranges, queue, 5), { queueItemId: "a", time: 5 });
+});
+
+test("barPoint: mid-song start uses videoOffset", () => {
+  const ranges = [range("video", "a", 0, 12, 30)];
+  assert.deepEqual(barPoint(ranges, queue, 2), { queueItemId: "a", time: 32 });
+});
+
+test("barPoint: filler → next video start", () => {
+  const ranges = [
+    range("video", "a", 0, 12),
+    range("filler", null, 12, 18),
+    range("video", "b", 18, 30),
+  ];
+  assert.deepEqual(barPoint(ranges, queue, 14), { queueItemId: "b", time: 0 });
+});
+
+test("barPoint: filler with no later video walks on from the write head", () => {
+  const ranges = [range("video", "a", 0, 12), range("filler", null, 12, 18)];
+  assert.deepEqual(barPoint(ranges, queue, 14), { queueItemId: "a", time: 12 });
+});
+
+test("barPoint: past the listed end walks the queue", () => {
+  const ranges = [range("video", "a", 0, 12)];
+  assert.deepEqual(barPoint(ranges, queue, 12), { queueItemId: "a", time: 12 });
+  assert.deepEqual(barPoint(ranges, queue, 20), { queueItemId: "b", time: 2 });
+  assert.deepEqual(barPoint(ranges, queue, 31), { queueItemId: "d", time: 1 });
+});
+
+test("barPoint: no listed video walks from the first airable item", () => {
+  assert.deepEqual(barPoint([], queue, 20), { queueItemId: "b", time: 2 });
+  assert.deepEqual(barPoint([], queue, 0), { queueItemId: "a", time: 0 });
+});
+
+test("barPoint: past the end clamps", () => {
+  const ranges = [range("video", "a", 0, 12)];
+  assert.deepEqual(barPoint(ranges, queue, 999), { queueItemId: "d", time: 6 });
+});
+
+test("barPoint: nothing airable is null", () => {
+  assert.equal(
+    barPoint([], [item("a", null), item("b", [6], { removed: true })], 3),
+    null
+  );
+});
+
+test("streamTimeOf: listed points only", () => {
+  const ranges = [
+    range("video", "a", 0, 12, 6),
+    range("filler", null, 12, 18),
+    range("video", "a", 18, 24, 18),
+  ];
+  assert.equal(streamTimeOf(ranges, { queueItemId: "a", time: 8 }), 2);
+  assert.equal(streamTimeOf(ranges, { queueItemId: "a", time: 20 }), 20);
+  assert.equal(streamTimeOf(ranges, { queueItemId: "a", time: 3 }), null);
+  assert.equal(streamTimeOf(ranges, { queueItemId: "a", time: 30 }), null);
+  assert.equal(streamTimeOf(ranges, { queueItemId: "b", time: 0 }), null);
+});
+
+test("planJump: listed and seekable → seek; listed but past seekableEnd → session; other queue → session", () => {
+  const ranges = [range("video", "a", 0, 12)];
+  const point = { queueId: "q", queueItemId: "a", time: 5 };
+  assert.deepEqual(planJump(point, "q", ranges, 10), { kind: "seek", time: 5 });
+  assert.deepEqual(planJump(point, "q", ranges, 4), { kind: "session", point });
+  assert.deepEqual(planJump(point, "other", ranges, 10), {
+    kind: "session",
+    point,
+  });
+  assert.deepEqual(planJump(point, null, ranges, 10), {
+    kind: "session",
+    point,
+  });
+  const unlisted = { queueId: "q", queueItemId: "b", time: 0 };
+  assert.deepEqual(planJump(unlisted, "q", ranges, 10), {
+    kind: "session",
+    point: unlisted,
+  });
+});
+
+test("nextPoint skips removed and errored", () => {
+  const items = [
+    item("a"),
+    item("b", [6], { error: "boom" }),
+    item("c", [6], { removed: true }),
+    item("d"),
+  ];
+  assert.deepEqual(nextPoint(items, "a"), { queueItemId: "d", time: 0 });
+  assert.deepEqual(nextPoint(items, null), { queueItemId: "a", time: 0 });
+  assert.equal(nextPoint(items, "d"), null);
+});
+
+test("previousPoint restarts past 3 s, else previous airable", () => {
+  const items = [item("a"), item("b", [6], { removed: true }), item("c")];
+  assert.deepEqual(previousPoint(items, { queueItemId: "c", time: 4 }), {
+    queueItemId: "c",
+    time: 0,
+  });
+  assert.deepEqual(previousPoint(items, { queueItemId: "c", time: 3 }), {
+    queueItemId: "a",
+    time: 0,
+  });
+  assert.deepEqual(previousPoint(items, { queueItemId: "a", time: 1 }), {
+    queueItemId: "a",
+    time: 0,
+  });
+  assert.equal(previousPoint(items, null), null);
+});
+
+test("previewTime skips non-airable items and counts only encoded time", () => {
+  const items = [
+    item("a", [6, 6]), // still encoding: only 12 s so far
+    item("b", [6], { removed: true }),
+    item("c", [6, 6]),
+  ];
+  assert.equal(previewTime(items, { queueItemId: "a", time: 5 }), 5);
+  assert.equal(previewTime(items, { queueItemId: "c", time: 2 }), 14);
+  assert.equal(previewTime(items, { queueItemId: "b", time: 0 }), null);
+  assert.equal(previewTime(items, { queueItemId: "x", time: 0 }), null);
+});

@@ -6,6 +6,7 @@ import {
   resolveStreamTime,
   skipFillerTime,
 } from "../playhead";
+import { encodedDuration, isAirable } from "../queuePoint";
 import { isRemote, sendControl, toggleTv, tvShowsPlaying } from "../tvControl";
 
 const timeEvents = ["loadeddata", "timeupdate", "durationchange", "progress"];
@@ -143,10 +144,10 @@ export function usePlayback() {
 
     return queue.items
       .slice(Math.max(cursorIndex, 0))
-      .filter(({ error, video }) => video && !error && !video.error)
+      .filter(isAirable)
       .reduce((total, { id, video }) => {
         const released = releasedByItem.get(id) ?? 0;
-        return total + Math.max(0, video.duration - released);
+        return total + Math.max(0, encodedDuration(video) - released);
       }, 0);
   });
 
